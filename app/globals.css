@@ -195,3 +195,25 @@ tr.tracked td { background: var(--brass-soft); }
 .login input[type="password"] { width: 100%; border: 1px solid var(--line); background: var(--well); color: var(--ink); border-radius: 8px; padding: 9px 12px; font: 14px var(--f-body); margin: 8px 0 12px; }
 .button { border: 1px solid var(--brass); background: var(--brass); color: var(--bg); border-radius: 8px; padding: 8px 16px; font: 600 14px var(--f-body); cursor: pointer; }
 .error-text { color: var(--bad); font-size: 13px; }
+
+/* Event calendar timeline: one grid row per event, day columns in UTC. */
+.gantt { display: grid; gap: 3px; }
+.gantt-row { display: grid; align-items: center; min-height: 26px; }
+.gantt-row > * { grid-row: 1; }
+.gantt-head { min-height: 34px; }
+.gantt-day { text-align: center; font-size: 11px; color: var(--muted); line-height: 1.15; border-radius: 6px; padding: 2px 0; }
+.gantt-day span { display: block; }
+.gantt-day b { font: 600 12px var(--f-mono); color: var(--ink); }
+.gantt-day.today { background: var(--brass-soft); }
+.gantt-day.today b, .gantt-day.today span { color: var(--brass); }
+.gantt-label { padding-right: 10px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gantt-label a { text-decoration: none; } .gantt-label a:hover { text-decoration: underline; }
+.gantt-cell { align-self: stretch; border-left: 1px solid var(--grid); }
+.gantt-cell.today { background: color-mix(in srgb, var(--brass-soft) 60%, transparent); }
+.gantt-bar { z-index: 1; height: 20px; border-radius: 5px; margin: 0 1px; font: 600 11px/20px var(--f-mono); padding: 0 6px; overflow: hidden; white-space: nowrap; }
+.gantt-bar.cat-events { background: var(--steel-soft); color: var(--steel); box-shadow: inset 0 0 0 1px var(--steel); }
+.gantt-bar.cat-deals { background: var(--warn-soft); color: var(--warn); box-shadow: inset 0 0 0 1px var(--warn); }
+.gantt-bar.cat-other { background: var(--good-soft); color: var(--good); box-shadow: inset 0 0 0 1px var(--good); }
+.gantt-bar.past { opacity: .4; }
+.gantt-bar.live { outline: 2px solid var(--brass); outline-offset: 1px; }
+tr.cal-day th { text-align: left; padding-top: 12px; font: 600 12px var(--f-body); color: var(--brass); text-transform: uppercase; letter-spacing: .06em; }

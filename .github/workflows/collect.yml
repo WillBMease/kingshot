@@ -9,14 +9,14 @@ on:
     - cron: "30 22 * * *"
     - cron: "30 1 * * *"
     - cron: "30 4 * * *"
-    # Hourly KvK check. Exits after one free call unless the key is a Mighty key.
+    # Hourly KvK check and event calendar (Mighty key; 1 free call each otherwise).
     - cron: "10 * * * *"
   workflow_dispatch:
     inputs:
       job:
         description: "What to run"
         type: choice
-        options: [snapshot, events, kvk]
+        options: [snapshot, events, kvk, calendar]
         default: snapshot
 
 concurrency:
@@ -49,3 +49,6 @@ jobs:
       - name: KvK
         if: env.JOB == 'kvk'
         run: node scripts/kvk.ts
+      - name: Event calendar
+        if: always() && (env.JOB == 'kvk' || env.JOB == 'calendar')
+        run: node scripts/calendar.ts

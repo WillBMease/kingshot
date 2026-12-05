@@ -1,7 +1,7 @@
 // Outcome of scheduled job runs, kept in Postgres so the dashboard sees failures from any machine.
 import { db } from "./db.ts";
 
-export type Job = "snapshot" | "events" | "kvk";
+export type Job = "snapshot" | "events" | "kvk" | "calendar";
 export type LastRun = { at: string; ok: boolean; message: string };
 
 export async function writeLastRun(job: Job, r: Omit<LastRun, "at">): Promise<void> {

@@ -5,6 +5,7 @@ export function SiteNavView({ tags, path }: { tags: string[]; path: string }) {
   if (path === "/login") return null;
   const items = [
     ...tags.map((t) => ({ href: `/${t}`, label: `[${t}]`, on: path === `/${t}` || path.startsWith(`/${t}/`) })),
+    { href: "/calendar", label: "Calendar", on: path.startsWith("/calendar") },
     { href: "/events", label: "Events", on: path.startsWith("/events") },
     { href: "/kvk", label: "KvK", on: path.startsWith("/kvk") },
   ];

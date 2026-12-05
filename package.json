@@ -11,6 +11,7 @@
     "snapshot": "node --env-file-if-exists=.env.local scripts/snapshot.ts",
     "events": "node --env-file-if-exists=.env.local scripts/events.ts",
     "kvk": "node --env-file-if-exists=.env.local scripts/kvk.ts",
+    "calendar": "node --env-file-if-exists=.env.local scripts/calendar.ts",
     "copy-db": "node --env-file-if-exists=.env.local scripts/copy-db.ts",
     "redeploy": "next build && launchctl kickstart -k gui/$(id -u)/com.kingshot.roster-web"
   },

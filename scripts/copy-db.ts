@@ -16,7 +16,7 @@ const force = process.argv.includes("--force");
 // Parents before children (foreign keys).
 const TABLES = [
   "snapshots", "member_snapshots", "profile_blobs", "member_profiles", "kingdom_alliances", "runs",
-  "events", "event_boards", "event_rows", "kvk_matchups", "kvk_days", "kvk_ranks",
+  "events", "event_boards", "event_rows", "kvk_matchups", "kvk_days", "kvk_ranks", "calendar",
 ];
 const SERIALS: Record<string, string> = { snapshots: "id", runs: "id" };
 

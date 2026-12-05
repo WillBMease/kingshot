@@ -176,6 +176,19 @@ CREATE TABLE IF NOT EXISTS roster.kvk_ranks (
   PRIMARY KEY (season, kid, type, phase, entity)
 );
 CREATE INDEX IF NOT EXISTS kvk_ranks_entity ON roster.kvk_ranks (entity);
+-- In-game event calendar (needs a Mighty key). The API only lists current and upcoming events, so rows
+-- are kept after they end to show recent history.
+CREATE TABLE IF NOT EXISTS roster.calendar (
+  kid integer NOT NULL,
+  name text NOT NULL,
+  begin_at timestamptz NOT NULL,
+  end_at timestamptz NOT NULL,        -- exclusive (midnight UTC after the last day)
+  category text,
+  when_text text,                     -- the game's own label, e.g. "7 Dec 00:00 – 8 Dec 24:00" (UTC)
+  first_seen_at timestamptz NOT NULL DEFAULT now(),
+  last_seen_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (kid, name, begin_at)
+);
 `;
 
 export type SnapshotRow = {

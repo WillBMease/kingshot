@@ -85,6 +85,8 @@ launchctl bootout gui/$(id -u)/com.kingshot.roster-tracker     # stop the schedu
 - **`/events`**: Officer Project, Armament Competition, All Out and Strongest Governor boards (free API).
   MightPulse captures each once, shortly before the event ends. `scripts/events.ts` stores new ones
   (1 request for the list + 1 per new event).
+- **`/calendar`**: the in-game event calendar (Mighty key) as a day-by-day timeline, with what's running now and
+  what starts next. `scripts/calendar.ts` stores it hourly (1 request) and keeps past events for a week of history.
 - **`/kvk`**: matchup, daily prep scores, and player/alliance prep-point boards for both kingdoms.
   `scripts/kvk.ts` needs a **Mighty** key; with a free key it makes one free `/v1/usage` call and exits.
   Castle battle results aren't available from MightPulse.
@@ -95,7 +97,7 @@ launchctl bootout gui/$(id -u)/com.kingshot.roster-tracker     # stop the schedu
 | --- | --- | --- |
 | Website | Vercel (Hobby), project root = this folder | `DATABASE_URL`, `SITE_PASSWORD`, `DISPLAY_TZ` |
 | Database | Neon free Postgres (0.5 GB; this app uses a few MB) | pooled connection string |
-| Collection | `.github/workflows/collect.yml` (daily snapshot + events, hourly KvK) | secrets `MIGHTPULSE_KEY`, `DATABASE_URL` in the `kingshot` environment |
+| Collection | `.github/workflows/collect.yml` (daily snapshot + events, hourly KvK + calendar) | secrets `MIGHTPULSE_KEY`, `DATABASE_URL` in the `kingshot` environment |
 
 1. Create a Neon project and copy its **pooled** connection string.
 2. Copy the local data across: `TARGET_DATABASE_URL='postgresql://…' npm run copy-db`.
