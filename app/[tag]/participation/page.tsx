@@ -47,7 +47,7 @@ async function Body({ params }: { params: PageProps<"/[tag]/participation">["par
         Event and KvK boards only publish the <strong>top 100</strong>, so a blank means &quot;scored below the board&apos;s
         last place&quot;, not &quot;did nothing&quot;.
         {p.historyDays < 7 && <> Until there&apos;s a week of history, 7d growth compares against the earliest snapshot.</>}
-        {!p.kvk && <> KvK prep columns appear once a <Link href="/kvk">Mighty key</Link> is collecting them.</>}
+        {!p.kvk && <> KvK prep columns appear once the kingdom has a <Link href="/kvk">KvK matchup</Link>.</>}
       </p>
 
       {p.insights.length > 0 && (

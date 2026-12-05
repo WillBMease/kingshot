@@ -55,20 +55,14 @@ async function Body({ searchParams }: { searchParams: PageProps<"/kvk">["searchP
     return (
       <>
         <header className="page"><h1>KvK</h1></header>
-        {lastRun && <p className="note">Last check {when(lastRun.at)}: {lastRun.message}</p>}
+        {lastRun && !lastRun.ok && <p className="alert" role="alert"><strong>Last KvK check failed:</strong> {lastRun.message}</p>}
         <section className="panel">
-          <h2>Waiting for a Mighty key</h2>
+          <h2>Kingdom #{KID} isn&apos;t in a KvK yet</h2>
           <p>
-            MightPulse only serves KvK data to Mighty ($4/month) keys. Once the API key on this tracker belongs to a
-            Mighty patron, the hourly KvK job starts filling this page and the KvK columns on each alliance&apos;s{" "}
-            <Link href="/IXO/participation">Participation</Link> tab:
+            Our kingdom isn&apos;t eligible for the current KvK season. This page fills in on its own once a matchup is
+            announced.
           </p>
-          <ul>
-            <li>The matchup and opponent kingdom, with both kingdoms&apos; prep scores for days I–V.</li>
-            <li>The in-game prep-point boards (top 100 across both kingdoms), overall and per day, for players and alliances.</li>
-            <li>Per member: points on each prep day, and who isn&apos;t on any finished day&apos;s board.</li>
-          </ul>
-          <p className="zero">Castle battle results aren&apos;t collected by MightPulse, only the preparation phase.</p>
+          {lastRun?.ok && <p className="sub">Last checked {when(lastRun.at)}.</p>}
         </section>
       </>
     );

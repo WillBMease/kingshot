@@ -45,7 +45,7 @@ export function MemberActivity({ a, eventCount }: { a: Activity; eventCount: num
               ))}
             </tbody>
           </table>
-        ) : <p className="zero">No KvK prep points recorded. They&apos;re collected with a Mighty key; see <Link href="/kvk">KvK</Link>.</p>}
+        ) : <p className="zero">No KvK prep points recorded. They appear once the kingdom has a <Link href="/kvk">KvK matchup</Link>.</p>}
       </section>
     </div>
   );
