@@ -3,6 +3,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import type { Metadata } from "next";
 import { getKvk, type KvkRankRow } from "@/lib/events";
+import { KID } from "@/lib/config";
 import { readLastRun } from "@/lib/lastRun";
 import { fmt, when } from "@/lib/format";
 import { Avatar } from "@/components/Avatar";
@@ -76,6 +77,7 @@ async function Body({ searchParams }: { searchParams: PageProps<"/kvk">["searchP
   const phase = typeof sp.phase === "string" && k.players.has(sp.phase) ? sp.phase : k.phases.at(-1)?.phase ?? "overall";
   const players = k.players.get(phase) ?? [];
   const alliances = k.alliances.get(phase) ?? [];
+  const phaseLabel = k.phases.find((p) => p.phase === phase)?.label ?? "Overall";
   const ourPlayers = players.filter((r) => r.ours).length;
   const lead = k.score != null && k.opponentScore != null ? k.score - k.opponentScore : null;
 
@@ -90,7 +92,7 @@ async function Body({ searchParams }: { searchParams: PageProps<"/kvk">["searchP
       {!k.bye && (
         <section className="panel">
           <div className="vs">
-            <div className="side"><div className="label">#2567 (us)</div><div className="value">{fmt(k.score)}</div></div>
+            <div className="side"><div className="label">#{KID} (us)</div><div className="value">{fmt(k.score)}</div></div>
             <div className="mid">vs</div>
             <div className="side"><div className="label">#{k.opponent ?? "?"}</div><div className="value">{fmt(k.opponentScore)}</div></div>
           </div>
@@ -124,14 +126,14 @@ async function Body({ searchParams }: { searchParams: PageProps<"/kvk">["searchP
 
       <div className="cols">
         <section className="panel">
-          <h2>Player prep points</h2>
+          <h2>Player prep points · {phaseLabel}</h2>
           <p className="sub panel-note">
-            {ourPlayers} of {players.length} players on this board are from #2567. Our tracked alliances are highlighted.
+            {ourPlayers} of {players.length} players on this board are from #{KID}. Our tracked alliances are highlighted.
           </p>
           <RankTable rows={players} players />
         </section>
         <section className="panel">
-          <h2>Alliance prep points</h2>
+          <h2>Alliance prep points · {phaseLabel}</h2>
           <RankTable rows={alliances} players={false} />
         </section>
       </div>

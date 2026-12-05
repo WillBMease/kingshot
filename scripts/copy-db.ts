@@ -1,12 +1,16 @@
 // One-time copy of every roster.* table from the local database to another one (e.g. Neon).
-//   TARGET_DATABASE_URL='postgresql://...' npm run copy-db
+//   npm run copy-db                                   # local Postgres -> DATABASE_URL (e.g. Neon, from .env.local)
+//   TARGET_DATABASE_URL='postgresql://...' npm run copy-db   # or name the target explicitly
 //   add -- --force to copy into a target that already has snapshots (its roster tables are emptied first)
-// Source is DATABASE_URL (default: local Postgres). Rows go across as JSON, so no pg_dump is needed.
+// Source is SOURCE_DATABASE_URL (default: local Postgres). Rows go across as JSON, so no pg_dump is needed.
 import pg from "pg";
-import { DATABASE_URL, SCHEMA } from "../lib/db.ts";
+import { SCHEMA } from "../lib/db.ts";
 
-const target = process.env.TARGET_DATABASE_URL;
-if (!target) throw new Error("Set TARGET_DATABASE_URL to the database to copy into");
+const LOCAL = "postgresql://localhost:5432/kingshot";
+const source = process.env.SOURCE_DATABASE_URL ?? LOCAL;
+const target = process.env.TARGET_DATABASE_URL ?? process.env.DATABASE_URL;
+if (!target) throw new Error("Set TARGET_DATABASE_URL (or DATABASE_URL) to the database to copy into");
+if (target === source) throw new Error("source and target are the same database");
 const force = process.argv.includes("--force");
 
 // Parents before children (foreign keys).
@@ -16,7 +20,7 @@ const TABLES = [
 ];
 const SERIALS: Record<string, string> = { snapshots: "id", runs: "id" };
 
-const src = new pg.Pool({ connectionString: DATABASE_URL, max: 2 });
+const src = new pg.Pool({ connectionString: source, max: 2 });
 const dst = new pg.Pool({ connectionString: target, max: 2 });
 try {
   await dst.query(SCHEMA);

@@ -95,7 +95,7 @@ launchctl bootout gui/$(id -u)/com.kingshot.roster-tracker     # stop the schedu
 | --- | --- | --- |
 | Website | Vercel (Hobby), project root = this folder | `DATABASE_URL`, `SITE_PASSWORD`, `DISPLAY_TZ` |
 | Database | Neon free Postgres (0.5 GB; this app uses a few MB) | pooled connection string |
-| Collection | `.github/workflows/collect.yml` (daily snapshot + events, hourly KvK) | secrets `MIGHTPULSE_KEY`, `DATABASE_URL` |
+| Collection | `.github/workflows/collect.yml` (daily snapshot + events, hourly KvK) | secrets `MIGHTPULSE_KEY`, `DATABASE_URL` in the `kingshot` environment |
 
 1. Create a Neon project and copy its **pooled** connection string.
 2. Copy the local data across: `TARGET_DATABASE_URL='postgresql://…' npm run copy-db`.
