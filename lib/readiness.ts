@@ -1,0 +1,191 @@
+// Views over full member profiles: alliance combat readiness and one member's heroes/gear history.
+import { db, type ProfileRow, type SnapshotRow } from "./db.ts";
+import { dayKey } from "./days.ts";
+import { avatarSrc } from "./format.ts";
+import {
+  bestTroop, gearSummary, troopLabel, troopScore,
+  type GovGearItem, type Hero, type Leaderboard, type Troops,
+} from "./profile.ts";
+
+type Blob = { hash: string; data: unknown };
+
+async function blobs(hashes: (string | null)[]): Promise<Map<string, unknown>> {
+  const want = [...new Set(hashes.filter((h): h is string => !!h))];
+  if (!want.length) return new Map();
+  const { rows } = await (await db()).query<Blob>("SELECT hash, data FROM roster.profile_blobs WHERE hash = ANY($1::text[])", [want]);
+  return new Map(rows.map((r) => [r.hash, r.data]));
+}
+
+export type ReadinessRow = {
+  uid: number; name: string; avatar: string | null; power: number | null; rank: number | null;
+  vip: number | null; troops: Troops | null; troop: string; troopScore: number;
+  heroes: { name: string; icon: string | null; level: number | null; stars: number | null; excl: number | null }[];
+  red: number; pieces: number; avgEnh: number | null; avgRefine: number | null; avgExcl: number | null;
+  govGearHidden: boolean | null; govGearScore: number | null;
+  powerRank: number | null; killsRank: number | null;
+};
+
+export type Readiness = {
+  takenAt: string;
+  rows: ReadinessRow[];
+  heroUsage: { name: string; icon: string | null; count: number; avgExcl: number; avgEnh: number }[];
+  troopTiers: { label: string; count: number }[];
+  topSpots: { board: string; top10: number; top50: number; top100: number; best: { name: string; rank: number } | null }[];
+  coverage: { profiled: number; members: number; gearVisible: number };
+};
+
+/** Combat-readiness view of an alliance's latest snapshot that has full profiles. */
+export async function getReadiness(tag: string): Promise<Readiness | null> {
+  const pool = await db();
+  const { rows: [snap] } = await pool.query<SnapshotRow>(
+    `SELECT s.* FROM roster.snapshots s WHERE s.tag = $1
+       AND EXISTS (SELECT 1 FROM roster.member_profiles p WHERE p.snapshot_id = s.id)
+     ORDER BY s.taken_at DESC LIMIT 1`, [tag]);
+  if (!snap) return null;
+  const { rows } = await pool.query<ProfileRow & { nick_name: string | null; power: number | null; alliance_rank: number | null; avatar_url: string | null }>(
+    `SELECT p.*, m.nick_name, m.power, m.alliance_rank, m.avatar_url
+     FROM roster.member_profiles p JOIN roster.member_snapshots m USING (snapshot_id, uid)
+     WHERE p.snapshot_id = $1`, [snap.id]);
+  const { rows: [{ n: members }] } = await pool.query<{ n: number }>(
+    "SELECT count(*)::int AS n FROM roster.member_snapshots WHERE snapshot_id = $1", [snap.id]);
+  const data = await blobs(rows.flatMap((r) => [r.heroes_hash, r.gov_gear_hash]));
+
+  const board = (r: ProfileRow, name: string) => r.ranks?.boards.find((b) => b.name === name)?.rank ?? null;
+  const out: ReadinessRow[] = rows.map((r) => {
+    const heroes = (r.heroes_hash ? data.get(r.heroes_hash) : []) as Hero[];
+    const gear = (r.gov_gear_hash ? data.get(r.gov_gear_hash) : null) as GovGearItem[] | null;
+    const g = gearSummary(heroes);
+    return {
+      uid: r.uid, name: r.nick_name ?? String(r.uid), avatar: avatarSrc(r.avatar_url), power: r.power, rank: r.alliance_rank,
+      vip: r.vip, troops: r.troops, troop: troopLabel(r.troops), troopScore: troopScore(bestTroop(r.troops)),
+      heroes: heroes.map((h) => ({ name: h.name, icon: avatarSrc(h.icon), level: h.level, stars: h.stars, excl: h.excl?.level ?? null })),
+      red: g.red, pieces: g.pieces, avgEnh: g.avgEnh, avgRefine: g.avgRefine, avgExcl: g.avgExcl,
+      govGearHidden: r.gov_gear_hidden, govGearScore: gear ? gear.reduce((a, i) => a + (i.score ?? 0), 0) : null,
+      powerRank: board(r, "Personal Power"), killsRank: board(r, "Kill Count"),
+    };
+  });
+
+  // Which heroes the alliance fields in arena defense, and how developed they are.
+  const usage = new Map<string, { icon: string | null; count: number; excl: number[]; enh: number[] }>();
+  for (const r of rows) {
+    for (const h of ((r.heroes_hash ? data.get(r.heroes_hash) : []) as Hero[])) {
+      const u = usage.get(h.name) ?? { icon: avatarSrc(h.icon), count: 0, excl: [], enh: [] };
+      u.count++;
+      u.excl.push(h.excl?.level ?? 0);
+      u.enh.push(...h.gear.map((p) => p.enh ?? 0));
+      usage.set(h.name, u);
+    }
+  }
+  const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
+  const heroUsage = [...usage.entries()]
+    .map(([name, u]) => ({ name, icon: u.icon, count: u.count, avgExcl: avg(u.excl), avgEnh: avg(u.enh) }))
+    .sort((a, b) => b.count - a.count || b.avgExcl - a.avgExcl);
+
+  const tiers = new Map<string, { count: number; score: number }>();
+  for (const r of out) {
+    const t = tiers.get(r.troop) ?? { count: 0, score: r.troopScore };
+    t.count++;
+    tiers.set(r.troop, t);
+  }
+  const troopTiers = [...tiers.entries()].sort((a, b) => b[1].score - a[1].score).map(([label, t]) => ({ label, count: t.count }));
+
+  // How many members sit in the kingdom's top 10/50/100 on each leaderboard.
+  const boardNames = [...new Set(rows.flatMap((r) => r.ranks?.boards.map((b) => b.name) ?? []))];
+  const topSpots = boardNames.map((name) => {
+    const ranked = out.map((m, i) => ({ name: m.name, rank: rows[i].ranks?.boards.find((b) => b.name === name)?.rank ?? null }))
+      .filter((x): x is { name: string; rank: number } => x.rank != null && x.rank > 0)
+      .sort((a, b) => a.rank - b.rank);
+    return {
+      board: name,
+      top10: ranked.filter((x) => x.rank <= 10).length,
+      top50: ranked.filter((x) => x.rank <= 50).length,
+      top100: ranked.filter((x) => x.rank <= 100).length,
+      best: ranked[0] ?? null,
+    };
+  });
+
+  return {
+    takenAt: snap.taken_at, rows: out, heroUsage, troopTiers, topSpots,
+    coverage: { profiled: rows.length, members, gearVisible: rows.filter((r) => r.gov_gear_hidden === false).length },
+  };
+}
+
+export type HeroChange = { hero: string; what: string; from: string; to: string };
+export type MemberProfile = {
+  takenAt: string; firstAt: string; tag: string;
+  vip: number | null; troops: Troops | null; coords: [number, number] | null;
+  heroes: Hero[]; govGear: GovGearItem[] | null; govGearHidden: boolean | null;
+  boards: (Leaderboard & { was: number | null })[];
+  changes: HeroChange[];
+};
+
+/** Latest full profile for a member, plus what changed in their heroes since tracking began. */
+export async function getMemberProfile(uid: number): Promise<MemberProfile | null> {
+  if (!Number.isSafeInteger(uid)) return null;
+  const { rows } = await (await db()).query<ProfileRow & { taken_at: string; tag: string }>(
+    `SELECT p.*, s.taken_at, s.tag FROM roster.member_profiles p JOIN roster.snapshots s ON s.id = p.snapshot_id
+     WHERE p.uid = $1 ORDER BY s.taken_at`, [uid]);
+  if (!rows.length) return null;
+  const first = rows[0], last = rows[rows.length - 1];
+  const data = await blobs([first.heroes_hash, last.heroes_hash, last.gov_gear_hash]);
+  const heroes = ((last.heroes_hash && data.get(last.heroes_hash)) || []) as Hero[];
+  const oldHeroes = ((first.heroes_hash && data.get(first.heroes_hash)) || []) as Hero[];
+
+  const changes: HeroChange[] = [];
+  if (first !== last && first.heroes_hash !== last.heroes_hash) {
+    for (const h of heroes) {
+      const o = oldHeroes.find((x) => x.id === h.id);
+      if (!o) { changes.push({ hero: h.name, what: "Added to lineup", from: "–", to: `Lv ${h.level}` }); continue; }
+      const cmp = (what: string, a: unknown, b: unknown, f = (v: unknown) => String(v ?? "–")) => {
+        if (a !== b) changes.push({ hero: h.name, what, from: f(a), to: f(b) });
+      };
+      cmp("Level", o.level, h.level);
+      cmp("Stars", o.stars, h.stars);
+      cmp("Exclusive gear", o.excl?.level, h.excl?.level, (v) => (v == null ? "–" : `Lv ${v}`));
+      for (const p of h.gear) {
+        const op = o.gear.find((x) => x.slot === p.slot);
+        cmp(`${p.slot} enhancement`, op?.enh, p.enh, (v) => (v == null ? "–" : `+${v}`));
+        cmp(`${p.slot} mastery`, op?.refine, p.refine);
+      }
+      h.skills.forEach((lv, i) => cmp(`Skill ${i + 1}`, o.skills[i], lv));
+    }
+    for (const o of oldHeroes) if (!heroes.some((h) => h.id === o.id))
+      changes.push({ hero: o.name, what: "Removed from lineup", from: `Lv ${o.level}`, to: "–" });
+  }
+
+  const boards = (last.ranks?.boards ?? []).map((b) => ({
+    ...b, was: first !== last ? first.ranks?.boards.find((x) => x.type === b.type)?.rank ?? null : null,
+  }));
+
+  return {
+    takenAt: last.taken_at, firstAt: first.taken_at, tag: last.tag,
+    vip: last.vip, troops: last.troops, coords: last.x != null && last.y != null ? [last.x, last.y] : null,
+    heroes, govGear: last.gov_gear_hash ? (data.get(last.gov_gear_hash) as GovGearItem[]) : null,
+    govGearHidden: last.gov_gear_hidden,
+    boards, changes,
+  };
+}
+
+export const trackedSince = (iso: string) => dayKey(iso);
+
+/** Insight cards drawn from full profiles (shown alongside the roster insights). */
+export function readinessInsights(r: Readiness): import("./stats.ts").Insight[] {
+  const out: import("./stats.ts").Insight[] = [];
+  const power = r.topSpots.find((s) => s.board === "Personal Power");
+  if (power?.top10)
+    out.push({ tone: "good", title: `${power.top10} of the kingdom's top 10 players by power are here`,
+      detail: `${power.top50} in the top 50, ${power.top100} in the top 100.` });
+  const lowTroops = r.rows.filter((m) => m.troopScore > 0 && m.troopScore < 10).sort((a, b) => a.troopScore - b.troopScore);
+  if (lowTroops.length)
+    out.push({ tone: "warn", title: `${lowTroops.length} member${lowTroops.length === 1 ? " is" : "s are"} below T10 troops`,
+      members: lowTroops.slice(0, 8).map((m) => ({ uid: m.uid, name: m.name, note: m.troop })) });
+  const tg = r.rows.filter((m) => m.troopScore > 10).sort((a, b) => b.troopScore - a.troopScore);
+  if (tg.length)
+    out.push({ tone: "good", title: `${tg.length} member${tg.length === 1 ? " has" : "s have"} Truegold troops`,
+      members: tg.slice(0, 8).map((m) => ({ uid: m.uid, name: m.name, note: m.troop })) });
+  const red = r.rows.filter((m) => m.red > 0).sort((a, b) => b.red - a.red);
+  if (red.length) out.push({ tone: "info", title: `${red.length} member${red.length === 1 ? " has" : "s have"} Red hero gear`,
+    detail: `${red.reduce((a, m) => a + m.red, 0)} Red pieces across the alliance's defense lineups.`,
+    members: red.slice(0, 6).map((m) => ({ uid: m.uid, name: m.name, note: `${m.red} Red` })) });
+  return out;
+}

@@ -1,0 +1,21 @@
+"use client";
+
+// Shown when a page fails to load, most likely because Postgres isn't running.
+// Production builds hide server error details, so this gives the likely cause and fix instead.
+export default function ErrorPage({ error, retry }: { error: unknown; retry: () => void }) {
+  const digest = typeof error === "object" && error && "digest" in error ? String(error.digest) : null;
+  return (
+    <div className="panel">
+      <h2>Couldn&apos;t load the roster data</h2>
+      <p>
+        The app couldn&apos;t read from the <code>kingshot</code> Postgres database. Usually that means
+        Postgres isn&apos;t running. Open <strong>Postgres.app</strong> and start the server (or turn on
+        &ldquo;Automatically start at login&rdquo; in its settings), then try again.
+      </p>
+      <p className="sub">
+        Details are in <code>web/data/logs/server.log</code>{digest && <> (error id <code>{digest}</code>)</>}.
+      </p>
+      <button className="chip" onClick={() => retry()}>Try again</button>
+    </div>
+  );
+}

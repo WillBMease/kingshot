@@ -1,0 +1,254 @@
+// Postgres storage for roster snapshots. Tables live in their own `roster` schema so they can't
+// collide with anything else in the database. Shared by the Next.js app and scripts/, so imports
+// stay relative with .ts extensions.
+import pg from "pg";
+
+// No user in the default URL: Postgres falls back to the macOS login name.
+export const DATABASE_URL = process.env.DATABASE_URL ?? "postgresql://localhost:5432/kingshot";
+
+// bigint (power, ids) and timestamptz come back as strings/Dates by default. Power stays far
+// below 2^53, so plain numbers are safe; timestamps become ISO strings like the rest of the code uses.
+pg.types.setTypeParser(pg.types.builtins.INT8, (v) => Number(v));
+pg.types.setTypeParser(pg.types.builtins.TIMESTAMPTZ, (v) => new Date(v).toISOString());
+
+export const SCHEMA = `
+CREATE SCHEMA IF NOT EXISTS roster;
+CREATE TABLE IF NOT EXISTS roster.snapshots (
+  id bigserial PRIMARY KEY,
+  taken_at timestamptz NOT NULL,
+  kid integer NOT NULL,
+  tag text NOT NULL,
+  aid bigint,
+  alliance_name text,
+  alliance_power bigint,
+  member_count integer,
+  power_rank integer,
+  leader_name text,
+  members_fresh integer,
+  members_pending integer
+);
+CREATE INDEX IF NOT EXISTS snapshots_taken_at ON roster.snapshots (taken_at);
+CREATE TABLE IF NOT EXISTS roster.member_snapshots (
+  snapshot_id bigint NOT NULL REFERENCES roster.snapshots(id) ON DELETE CASCADE,
+  uid bigint NOT NULL,
+  governor_id bigint,
+  nick_name text,
+  power bigint,
+  town_center_level integer,
+  kills bigint,
+  alliance_rank integer,
+  alliance_rank_label text,
+  avatar_url text,
+  PRIMARY KEY (snapshot_id, uid)
+);
+CREATE INDEX IF NOT EXISTS member_snapshots_uid ON roster.member_snapshots (uid);
+-- Full profiles. Heroes and governor gear rarely change day to day, so each distinct version is
+-- stored once in profile_blobs and member_profiles points at it by hash.
+CREATE TABLE IF NOT EXISTS roster.profile_blobs (
+  hash text PRIMARY KEY,
+  kind text NOT NULL,           -- 'heroes' | 'gov_gear'
+  data jsonb NOT NULL,
+  first_seen timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS roster.member_profiles (
+  snapshot_id bigint NOT NULL REFERENCES roster.snapshots(id) ON DELETE CASCADE,
+  uid bigint NOT NULL,
+  vip integer,
+  x integer,
+  y integer,
+  heroes_hash text REFERENCES roster.profile_blobs(hash),
+  gov_gear_hash text REFERENCES roster.profile_blobs(hash),
+  gov_gear_hidden boolean,
+  troops jsonb,
+  ranks jsonb,
+  PRIMARY KEY (snapshot_id, uid)
+);
+CREATE INDEX IF NOT EXISTS member_profiles_uid ON roster.member_profiles (uid);
+CREATE TABLE IF NOT EXISTS roster.kingdom_alliances (
+  snapshot_id bigint NOT NULL REFERENCES roster.snapshots(id) ON DELETE CASCADE,
+  rank integer,
+  aid bigint NOT NULL,
+  abbr text,
+  name text,
+  score bigint,
+  PRIMARY KEY (snapshot_id, aid)
+);
+-- Outcome of every scheduled job run (snapshot, events, kvk), so the dashboard can show failures
+-- wherever the job ran (laptop or GitHub Actions).
+CREATE TABLE IF NOT EXISTS roster.runs (
+  id bigserial PRIMARY KEY,
+  at timestamptz NOT NULL DEFAULT now(),
+  job text NOT NULL,
+  ok boolean NOT NULL,
+  message text NOT NULL
+);
+CREATE INDEX IF NOT EXISTS runs_job_at ON roster.runs (job, at DESC);
+-- Kingdom event leaderboards (Officer Project, Armament Competition, All Out, Strongest Governor).
+-- MightPulse captures each board once near the event's end and keeps the top 100.
+CREATE TABLE IF NOT EXISTS roster.events (
+  event_id text PRIMARY KEY,          -- {slug}:{date_key}
+  kid integer NOT NULL,
+  slug text NOT NULL,
+  name text,
+  title text,
+  begin_at timestamptz,
+  end_at timestamptz,
+  status text,
+  captured_at timestamptz,
+  minutes_before_end integer,
+  is_final boolean,
+  note text,
+  fetched_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS roster.event_boards (
+  event_id text NOT NULL REFERENCES roster.events(event_id) ON DELETE CASCADE,
+  board text NOT NULL,
+  name text,
+  type text,                          -- 'players' | 'kingdoms'
+  scope text,
+  stage integer,
+  top_n integer,
+  row_count integer,
+  all_listed boolean,                 -- true: everyone who scored is listed
+  cutoff bigint,                      -- else: the 100th score; unlisted players scored below it
+  PRIMARY KEY (event_id, board)
+);
+CREATE TABLE IF NOT EXISTS roster.event_rows (
+  event_id text NOT NULL,
+  board text NOT NULL,
+  rank integer NOT NULL,
+  score bigint,
+  uid bigint,
+  governor_id bigint,
+  nick_name text,
+  kingdom_at_event integer,
+  kingdom integer,                    -- kingdoms board rows
+  cur_aid bigint,                     -- the player's alliance when we fetched the board
+  cur_abbr text,
+  PRIMARY KEY (event_id, board, rank),
+  FOREIGN KEY (event_id, board) REFERENCES roster.event_boards(event_id, board) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS event_rows_uid ON roster.event_rows (uid);
+-- KvK (needs a Mighty key): the matchup, daily prep scores and prep-point rankings for both kingdoms.
+CREATE TABLE IF NOT EXISTS roster.kvk_matchups (
+  season integer NOT NULL,
+  kid integer NOT NULL,
+  opponent integer,
+  stage text,
+  bye boolean,
+  score bigint,
+  opponent_score bigint,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (season, kid)
+);
+CREATE TABLE IF NOT EXISTS roster.kvk_days (
+  season integer NOT NULL,
+  kid integer NOT NULL,
+  day integer NOT NULL,
+  name text,
+  status text,
+  kingdom_score bigint,
+  opponent_score bigint,
+  begin_at timestamptz,
+  end_at timestamptz,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (season, kid, day)
+);
+CREATE TABLE IF NOT EXISTS roster.kvk_ranks (
+  season integer NOT NULL,
+  kid integer NOT NULL,               -- our kingdom (the matchup it belongs to)
+  type text NOT NULL,                 -- 'players' | 'alliances'
+  phase text NOT NULL,                -- 'overall' | 'day_1'..'day_5'
+  entity bigint NOT NULL,             -- uid for players, aid for alliances
+  rank integer,                       -- place across both kingdoms (pair scope)
+  pair_rank integer,
+  score bigint,
+  power bigint,
+  nick_name text,
+  governor_id bigint,
+  row_kid integer,                    -- which kingdom this row belongs to
+  aid bigint,
+  abbr text,
+  name text,
+  avatar_url text,
+  final boolean,
+  updated_at timestamptz,
+  PRIMARY KEY (season, kid, type, phase, entity)
+);
+CREATE INDEX IF NOT EXISTS kvk_ranks_entity ON roster.kvk_ranks (entity);
+`;
+
+export type SnapshotRow = {
+  id: number;
+  taken_at: string;
+  kid: number;
+  tag: string;
+  aid: number | null;
+  alliance_name: string | null;
+  alliance_power: number | null;
+  member_count: number | null;
+  power_rank: number | null;
+  leader_name: string | null;
+  members_fresh: number | null;
+  members_pending: number | null;
+};
+
+export type MemberRow = {
+  snapshot_id: number;
+  uid: number;
+  governor_id: number | null;
+  nick_name: string | null;
+  power: number | null;
+  town_center_level: number | null;
+  kills: number | null;
+  alliance_rank: number | null;
+  alliance_rank_label: string | null;
+  avatar_url: string | null;
+};
+
+export type ProfileRow = {
+  snapshot_id: number;
+  uid: number;
+  vip: number | null;
+  x: number | null;
+  y: number | null;
+  heroes_hash: string | null;
+  gov_gear_hash: string | null;
+  gov_gear_hidden: boolean | null;
+  troops: import("./profile.ts").Troops | null;
+  ranks: import("./profile.ts").Ranks | null;
+};
+
+export type BoardRow = {
+  snapshot_id: number;
+  rank: number | null;
+  aid: number;
+  abbr: string | null;
+  name: string | null;
+  score: number | null;
+};
+
+// One pool per process; kept on globalThis so dev-mode reloads don't open new pools.
+const g = globalThis as typeof globalThis & { __rosterPool?: pg.Pool; __rosterReady?: Promise<void> };
+
+export function getPool(): pg.Pool {
+  g.__rosterPool ??= new pg.Pool({ connectionString: DATABASE_URL, max: 5, connectionTimeoutMillis: 5000 });
+  return g.__rosterPool;
+}
+
+/** Pool with the schema created (once per process). */
+export async function db(): Promise<pg.Pool> {
+  const pool = getPool();
+  g.__rosterReady ??= pool.query(SCHEMA).then(() => undefined, (err) => {
+    g.__rosterReady = undefined; // retry next time, e.g. if Postgres wasn't up yet
+    throw err;
+  });
+  await g.__rosterReady;
+  return pool;
+}
+
+export async function closeDb(): Promise<void> {
+  await g.__rosterPool?.end();
+  g.__rosterPool = undefined;
+  g.__rosterReady = undefined;
+}

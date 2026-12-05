@@ -2,19 +2,27 @@
   "name": "web",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "snapshot": "node --env-file-if-exists=.env.local scripts/snapshot.ts",
+    "events": "node --env-file-if-exists=.env.local scripts/events.ts",
+    "kvk": "node --env-file-if-exists=.env.local scripts/kvk.ts",
+    "copy-db": "node --env-file-if-exists=.env.local scripts/copy-db.ts",
+    "redeploy": "next build && launchctl kickstart -k gui/$(id -u)/com.kingshot.roster-web"
   },
   "dependencies": {
     "next": "16.5.0",
+    "pg": "^8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "@types/node": "^20",
+    "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^10",

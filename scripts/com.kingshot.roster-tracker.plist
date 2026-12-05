@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Roster snapshot schedule (local time). 3:00 PM is the main run, about an hour before the
+     00:00 UTC reset. The later times are retries: run-daily.sh passes --if-missing, so they do
+     nothing once the day has a snapshot. If the Mac is asleep, launchd runs once on wake.
+     Install: cp to ~/Library/LaunchAgents/ and `launchctl bootstrap gui/$(id -u) <path>` -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.kingshot.roster-tracker</string>
+  <key>ProgramArguments</key>
+  <array><string>/Users/wmease/code/kingshot/web/scripts/run-daily.sh</string></array>
+  <key>StartCalendarInterval</key>
+  <array>
+    <dict><key>Hour</key><integer>15</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Hour</key><integer>16</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Hour</key><integer>18</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Hour</key><integer>20</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Hour</key><integer>23</integer><key>Minute</key><integer>0</integer></dict>
+  </array>
+  <key>StandardErrorPath</key><string>/Users/wmease/code/kingshot/web/data/logs/launchd.err</string>
+</dict>
+</plist>

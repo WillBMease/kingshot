@@ -1,0 +1,50 @@
+# Scheduled data collection into the cloud database.
+# Secrets (repo Settings → Secrets and variables → Actions): MIGHTPULSE_KEY, DATABASE_URL.
+name: collect
+
+on:
+  schedule:
+    # Daily roster snapshot + event boards. 22:30 UTC = 2:30 PM PST; the later runs are retries
+    # that do nothing once today's snapshot exists (--if-missing).
+    - cron: "30 22 * * *"
+    - cron: "30 1 * * *"
+    - cron: "30 4 * * *"
+    # Hourly KvK check. Exits after one free call unless the key is a Mighty key.
+    - cron: "10 * * * *"
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "What to run"
+        type: choice
+        options: [snapshot, events, kvk]
+        default: snapshot
+
+concurrency:
+  group: collect-${{ github.event.schedule || inputs.job }}
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      MIGHTPULSE_KEY: ${{ secrets.MIGHTPULSE_KEY }}
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      ROSTER_ARCHIVE_RAW: "0"
+      JOB: ${{ inputs.job || (github.event.schedule == '10 * * * *' && 'kvk') || 'snapshot' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --omit=dev --ignore-scripts
+      - name: Roster snapshot
+        if: env.JOB == 'snapshot'
+        run: node scripts/snapshot.ts ${{ github.event_name == 'schedule' && '--if-missing' || '' }}
+      - name: Event boards
+        if: always() && (env.JOB == 'snapshot' || env.JOB == 'events')
+        run: node scripts/events.ts
+      - name: KvK
+        if: env.JOB == 'kvk'
+        run: node scripts/kvk.ts
