@@ -4,6 +4,7 @@ import { ALLIANCES, HOME } from "@/lib/config";
 import { Suspense } from "react";
 import { SiteNav } from "@/components/SiteNav";
 import { SiteNavView } from "@/components/SiteNavView";
+import { Freshness } from "@/components/Freshness";
 import "./globals.css";
 
 const display = Cinzel({ variable: "--font-display", subsets: ["latin"], weight: ["600", "700"] });
@@ -21,9 +22,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en" className={`${display.variable} ${body.variable} ${mono.variable}`}>
       <body>
         <div className="wrap">
-          <Suspense fallback={<SiteNavView tags={ALLIANCES.map((a) => a.tag)} path="" />}>
-            <SiteNav tags={ALLIANCES.map((a) => a.tag)} />
-          </Suspense>
+          <div className="topbar">
+            <Suspense fallback={<SiteNavView tags={ALLIANCES.map((a) => a.tag)} path="" />}>
+              <SiteNav tags={ALLIANCES.map((a) => a.tag)} />
+            </Suspense>
+            <Suspense fallback={null}>
+              <Freshness />
+            </Suspense>
+          </div>
           {children}
         </div>
       </body>

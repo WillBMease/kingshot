@@ -168,7 +168,16 @@ tr.sister a { text-decoration: none; } tr.sister a:hover { text-decoration: unde
 td.best { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 150px; }
 
 /* site nav + alliance tabs */
-.sitenav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: -8px 0 18px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: -8px 0 18px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.sitenav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.freshness { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 12px; color: var(--muted); }
+.freshness-label { text-transform: uppercase; letter-spacing: .06em; font-size: 11px; }
+.fresh { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; cursor: default; }
+.fresh b { font: 500 12px var(--f-mono); color: var(--ink); }
+.fresh i { width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
+.fresh-ok i { background: var(--good); }
+.fresh-warn i { background: var(--warn); } .fresh-warn b { color: var(--warn); }
+.fresh-bad i { background: var(--bad); } .fresh-bad b { color: var(--bad); }
 .sitenav .brand { font: 600 13px var(--f-display); letter-spacing: .06em; color: var(--muted); margin-right: 10px; }
 .navlink { text-decoration: none; padding: 5px 10px; border-radius: 8px; font: 600 13px var(--f-body); color: var(--muted); }
 .navlink:hover { color: var(--ink); background: var(--well); }
