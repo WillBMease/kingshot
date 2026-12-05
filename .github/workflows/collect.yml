@@ -4,13 +4,14 @@ name: collect
 
 on:
   schedule:
-    # Daily roster snapshot + event boards. 22:30 UTC = 2:30 PM PST; the later runs are retries
+    # Daily roster snapshot + event boards. 22:37 UTC = 2:37 PM PST; the later runs are retries
     # that do nothing once today's snapshot exists (--if-missing).
-    - cron: "30 22 * * *"
-    - cron: "30 1 * * *"
-    - cron: "30 4 * * *"
-    # Hourly KvK check and event calendar (Mighty key; 1 free call each otherwise).
-    - cron: "10 * * * *"
+    - cron: "37 22 * * *"
+    - cron: "37 1 * * *"
+    - cron: "37 4 * * *"
+    # Hourly KvK check and event calendar (Mighty key; 1 free call each otherwise). Off-peak minutes:
+    # GitHub delays or drops runs scheduled at the top or half of the hour.
+    - cron: "17 * * * *"
   workflow_dispatch:
     inputs:
       job:
@@ -32,7 +33,7 @@ jobs:
       MIGHTPULSE_KEY: ${{ secrets.MIGHTPULSE_KEY }}
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       ROSTER_ARCHIVE_RAW: "0"
-      JOB: ${{ inputs.job || (github.event.schedule == '10 * * * *' && 'kvk') || 'snapshot' }}
+      JOB: ${{ inputs.job || (github.event.schedule == '17 * * * *' && 'kvk') || 'snapshot' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

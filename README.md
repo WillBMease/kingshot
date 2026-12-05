@@ -44,8 +44,8 @@ overdue, red when the latest attempt failed).
 
 | Job | Schedule (UTC) | Script | API cost |
 | --- | --- | --- | --- |
-| Roster snapshot + event boards | 22:30 daily, retries 01:30 and 04:30 (`--if-missing`) | `snapshot.ts`, `events.ts` | ~1 per member + 1 per new event |
-| KvK + calendar | hourly at :10 | `kvk.ts`, `calendar.ts` | 1–20 per run |
+| Roster snapshot + event boards | 22:37 daily, retries 01:37 and 04:37 (`--if-missing`) | `snapshot.ts`, `events.ts` | ~1 per member + 1 per new event |
+| KvK + calendar | hourly at :17 | `kvk.ts`, `calendar.ts` | 1–20 per run |
 
 Run any job by hand from Actions → collect → Run workflow. KvK and the calendar need a **Mighty** key;
 with a free key they make one free `/v1/usage` call and exit. Every run is recorded in `roster.runs`.
