@@ -1,0 +1,43 @@
+#!/bin/zsh
+# Backup trigger for the GitHub Actions "collect" workflow, run hourly by launchd
+# (scripts/com.kingshot.github-trigger.plist) because GitHub's own schedule hasn't been firing.
+# The jobs still run on GitHub; this only starts them, using this Mac's `gh` login.
+#   - every run: start the kvk job (KvK + event calendar; cheap, harmless if GitHub also ran it)
+#   - 22:00–09:59 UTC: start the daily snapshot once per tracking day, again only if that run failed
+# If the Mac was asleep, launchd runs this once on wake.
+export PATH=/opt/homebrew/bin:/usr/bin:/bin
+REPO=WillBMease/kingshot
+WF=collect.yml
+cd "$(dirname "$0")/.." || exit 1
+mkdir -p data/logs
+STATE=data/logs/github-trigger.state   # "<tracking day> <run id>" of the last snapshot started here
+exec >> data/logs/github-trigger.log 2>&1
+echo "=== $(date -u +%FT%TZ)"
+
+dispatch() { # $1 = job; prints the new run's id
+  local before; before=$(gh run list -R $REPO -w $WF -e workflow_dispatch -L 1 --json databaseId -q '.[0].databaseId')
+  gh workflow run $WF -R $REPO -f job="$1" >&2 || return 1
+  for _ in {1..10}; do
+    sleep 3
+    local id; id=$(gh run list -R $REPO -w $WF -e workflow_dispatch -L 1 --json databaseId -q '.[0].databaseId')
+    [[ -n $id && $id != "$before" ]] && { echo $id; return 0; }
+  done
+  echo "?"
+}
+
+dispatch kvk > /dev/null && echo "kvk started"
+
+hour=$(date -u +%H)
+if (( 10#$hour >= 22 || 10#$hour < 10 )); then
+  day=$(date -u -v-12H +%F)   # tracking days run 12:00–12:00 UTC (lib/days.ts)
+  read -r sday sid < $STATE 2>/dev/null
+  if [[ $sday == "$day" && -n $sid && $sid != "?" ]]; then
+    result=$(gh run view $sid -R $REPO --json status,conclusion -q '.status + " " + .conclusion')
+    case $result in
+      "completed success") echo "snapshot for $day already done (run $sid)"; exit 0 ;;
+      completed*) echo "snapshot run $sid ended: $result; retrying" ;;
+      *) echo "snapshot run $sid still $result"; exit 0 ;;
+    esac
+  fi
+  id=$(dispatch snapshot) && echo "$day $id" > $STATE && echo "snapshot for $day started (run $id)"
+fi

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Starts the GitHub Actions collect jobs every hour at :20 (see trigger-github.sh).
+     If the Mac is asleep, launchd runs once on wake. Log: data/logs/github-trigger.log
+     Install: cp to ~/Library/LaunchAgents/ and `launchctl bootstrap gui/$(id -u) <path>` -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.kingshot.github-trigger</string>
+  <key>ProgramArguments</key>
+  <array><string>/Users/wmease/code/kingshot/web/scripts/trigger-github.sh</string></array>
+  <key>StartCalendarInterval</key>
+  <dict><key>Minute</key><integer>20</integer></dict>
+  <key>StandardErrorPath</key><string>/Users/wmease/code/kingshot/web/data/logs/github-trigger.err</string>
+</dict>
+</plist>
