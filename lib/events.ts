@@ -156,7 +156,7 @@ export type Kvk = {
 
 const phaseLabel = (p: string) => (p === "overall" ? "Overall" : `Day ${["I", "II", "III", "IV", "V"][Number(p.slice(4)) - 1] ?? p.slice(4)}`);
 
-/** The latest KvK season we stored for this kingdom, or null if none (no Mighty key yet). */
+/** The latest KvK season we stored for this kingdom, or null if none (no matchup yet). */
 export async function getKvk(): Promise<Kvk | null> {
   const pool = await db();
   const { rows: [m] } = await pool.query<{ season: number; opponent: number | null; stage: string | null; bye: boolean | null; score: number | null; opponent_score: number | null; updated_at: string }>(

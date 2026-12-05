@@ -41,6 +41,6 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# roster history (SQLite + raw API responses)
+# local data: raw API responses, logs
 /data
 .neon

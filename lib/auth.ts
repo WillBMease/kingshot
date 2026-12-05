@@ -1,4 +1,4 @@
-// Shared-password gate. Off unless SITE_PASSWORD is set (it is on the hosted site, not locally).
+// Shared-password gate. Off unless SITE_PASSWORD is set (off on the live site and locally for now).
 // The cookie holds an HMAC of a fixed string keyed by the password, so changing the password
 // signs everyone out.
 export const AUTH_COOKIE = "ks_auth";
