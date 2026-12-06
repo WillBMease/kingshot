@@ -19,6 +19,10 @@ on:
         type: choice
         options: [snapshot, events, kvk, calendar]
         default: snapshot
+      if_missing:
+        description: "Snapshot: skip if today's tracking day already has one (for backup triggers)"
+        type: boolean
+        default: false
 
 concurrency:
   group: collect-${{ github.event.schedule || inputs.job }}
@@ -43,7 +47,7 @@ jobs:
       - run: npm ci --omit=dev --ignore-scripts
       - name: Roster snapshot
         if: env.JOB == 'snapshot'
-        run: node scripts/snapshot.ts ${{ github.event_name == 'schedule' && '--if-missing' || '' }}
+        run: node scripts/snapshot.ts ${{ (github.event_name == 'schedule' || inputs.if_missing) && '--if-missing' || '' }}
       - name: Event boards
         if: always() && (env.JOB == 'snapshot' || env.JOB == 'events')
         run: node scripts/events.ts

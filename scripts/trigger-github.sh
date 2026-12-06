@@ -14,10 +14,10 @@ STATE=data/logs/github-trigger.state   # "<tracking day> <run id>" of the last s
 exec >> data/logs/github-trigger.log 2>&1
 echo "=== $(date -u +%FT%TZ)"
 
-dispatch() { # $1 = job; prints the new run's id
+dispatch() { # $1 = job, then extra -f inputs; prints the new run's id
   local before id
   before=$(gh run list -R $REPO -w $WF -e workflow_dispatch -L 1 --json databaseId -q '.[0].databaseId')
-  gh workflow run $WF -R $REPO -f job="$1" >&2 || return 1
+  gh workflow run $WF -R $REPO -f job="$1" "${@:2}" >&2 || return 1
   for _ in {1..10}; do
     sleep 3
     id=$(gh run list -R $REPO -w $WF -e workflow_dispatch -L 1 --json databaseId -q '.[0].databaseId')
@@ -41,5 +41,5 @@ if (( 10#$hour >= 22 || 10#$hour < 10 )); then
       *) echo "snapshot run $sid still $result"; exit 0 ;;
     esac
   fi
-  id=$(dispatch snapshot) && echo "$day $id" > $STATE && echo "snapshot for $day started (run $id)"
+  id=$(dispatch snapshot -f if_missing=true) && echo "$day $id" > $STATE && echo "snapshot for $day started (run $id)"
 fi

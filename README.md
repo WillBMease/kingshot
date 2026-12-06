@@ -51,7 +51,9 @@ GitHub's schedule hasn't been firing reliably, so a Mac launchd job also starts 
 at :20 (`scripts/trigger-github.sh`, `scripts/com.kingshot.github-trigger.plist`; log in
 `data/logs/github-trigger.log`). It starts the KvK job each hour and the snapshot once per tracking day
 between 22:00 and 10:00 UTC, again only if that run failed. The jobs still run on GitHub, using the Mac's
-`gh` login. Remove it with `launchctl bootout gui/$(id -u)/com.kingshot.github-trigger`.
+`gh` login. Remove it with `launchctl bootout gui/$(id -u)/com.kingshot.github-trigger`. A cloud
+backup on cron-job.org starts the same jobs when the Mac is off; see
+[docs/cloud-trigger.md](docs/cloud-trigger.md).
 
 Run any job by hand from Actions → collect → Run workflow. KvK and the calendar need a **Mighty** key;
 with a free key they make one free `/v1/usage` call and exit. Every run is recorded in `roster.runs`.
