@@ -33,7 +33,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-dvh">
         <TooltipProvider delayDuration={200}>
           <header className="sticky top-0 z-40 border-b bg-background/90 backdrop-blur supports-[backdrop-filter]:bg-background/75">
-            <div className="mx-auto flex max-w-[1240px] flex-col gap-x-6 gap-y-1 px-3 pt-2 pb-1.5 sm:px-5 lg:flex-row lg:items-center lg:justify-between lg:py-2.5">
+            <div className="mx-auto flex max-w-[1240px] items-center justify-between gap-2 px-3 py-1.5 sm:gap-6 sm:px-5 sm:py-2">
               <Suspense fallback={<SiteNavView tags={tags} kid={KID} path="" />}>
                 <SiteNav tags={tags} kid={KID} />
               </Suspense>

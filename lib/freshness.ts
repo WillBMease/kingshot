@@ -4,18 +4,19 @@ import type { Job } from "./lastRun.ts";
 
 export type Source = {
   key: Job; label: string;
+  every: string;                // how often it's collected, e.g. "Hourly"
   at: string | null;            // last successful refresh (roster: newest snapshot of any kind)
   failed: string | null;        // message when the latest attempt failed
   failedAt: string | null;
   stale: boolean;               // older than expected for its schedule
 };
 
-const LABELS: [Job, string, number][] = [ // job, label, hours before it counts as stale
-  ["refresh", "Roster", 3],
-  ["snapshot", "Profiles", 30],
-  ["events", "Event boards", 30],
-  ["calendar", "Calendar", 3],
-  ["kvk", "KvK", 3],
+const LABELS: [Job, string, string, number][] = [ // job, label, schedule, hours before it counts as stale
+  ["refresh", "Rosters", "Hourly", 3],
+  ["snapshot", "Heroes & gear", "Daily", 30],
+  ["events", "Event boards", "Daily", 30],
+  ["calendar", "Calendar", "Hourly", 3],
+  ["kvk", "KvK", "Hourly", 3],
 ];
 
 type RunRow = { job: Job; last_ok: string | null; last_at: string; last_good: boolean; last_message: string };
@@ -32,12 +33,12 @@ export async function getFreshness(): Promise<{ sources: Source[]; now: number }
     ]);
     const now = Date.now();
     const byJob = new Map(runs.rows.map((r) => [r.job, r]));
-    const sources = LABELS.map(([key, label, hours]): Source => {
+    const sources = LABELS.map(([key, label, every, hours]): Source => {
       const r = byJob.get(key);
       const at = key === "refresh" ? snap.rows[0]?.at ?? null : r?.last_ok ?? null;
       const iso = at ? new Date(at).toISOString() : null;
       return {
-        key, label, at: iso,
+        key, label, every, at: iso,
         failed: r && !r.last_good ? r.last_message : null,
         failedAt: r && !r.last_good ? new Date(r.last_at).toISOString() : null,
         stale: iso != null && now - Date.parse(iso) > hours * 3_600_000,
