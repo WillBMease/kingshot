@@ -1,105 +1,145 @@
 import type { MemberProfile } from "@/lib/readiness";
 import { avatarSrc, fmt } from "@/lib/format";
 import { gearSummary, troopLabel, type TroopType } from "@/lib/profile";
-import { HeroCard } from "./HeroCard";
 import { dayKey } from "@/lib/days";
+import { cn } from "@/lib/utils";
+import { Columns, Section, Subhead } from "./kit";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table";
+import { HeroCard } from "./HeroCard";
 import { Avatar } from "./Avatar";
+import { EDGE, NUM, TH } from "./table-kit";
+
 
 const troop = (t: TroopType | null) =>
   !t ? "–" : t.truegold ? `Truegold ${t.tgLevel ?? ""}`.trim() : `Tier ${t.tier ?? "?"}`;
 
 export function MemberProfileSections({ p }: { p: MemberProfile }) {
   const g = gearSummary(p.heroes);
+  const facts: [string, React.ReactNode][] = [
+    ["Best troops", troopLabel(p.troops)],
+    ["Infantry", troop(p.troops?.infantry ?? null)],
+    ["Cavalry", troop(p.troops?.cavalry ?? null)],
+    ["Archers", troop(p.troops?.archer ?? null)],
+    ["VIP", p.vip ?? "–"],
+    ["City", p.coords ? `X ${p.coords[0]}, Y ${p.coords[1]}` : "–"],
+  ];
   return (
     <>
-      <section className="panel">
-        <h2>Arena defense heroes</h2>
-        <p className="sub panel-note">
+      <Section
+        title="Arena defense heroes"
+        description={<>
           {g.red} of {g.pieces} gear pieces are Red · average enhancement +{g.avgEnh?.toFixed(0) ?? "–"} ·
           average mastery {g.avgRefine?.toFixed(1) ?? "–"} · average exclusive Lv {g.avgExcl?.toFixed(1) ?? "–"}
-        </p>
-        <div className="heroes">
+        </>}
+      >
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {p.heroes.map((h) => <HeroCard key={h.id} h={h} />)}
         </div>
-      </section>
+      </Section>
 
-      <div className="cols">
-        <section className="panel">
-          <h2>Kingdom leaderboards</h2>
-          <div className="tablewrap">
-            <table>
-              <thead><tr><th>Board</th><th className="num">Value</th><th className="num">Kingdom rank</th><th className="num">Change</th></tr></thead>
-              <tbody>
-                {p.boards.map((b) => (
-                  <tr key={b.type}>
-                    <td>{b.name}</td>
-                    <td className="num">{b.label ?? fmt(b.value)}</td>
-                    <td className="num">{b.rank ? `#${b.rank}` : "–"}</td>
-                    <td className="num">
-                      {b.was != null && b.rank != null && b.was !== b.rank
-                        ? <span className={b.rank < b.was ? "up" : "down"}>{b.rank < b.was ? "▲" : "▼"} {Math.abs(b.was - b.rank)}</span>
-                        : <span className="zero">–</span>}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
+      <Columns>
+        <Section title="Kingdom leaderboards" flush>
+          <Table className={EDGE}>
+            <TableHeader>
+              <TableRow>
+                <TableHead className={TH}>Board</TableHead>
+                <TableHead className={cn(TH, "text-right")}>Value</TableHead>
+                <TableHead className={cn(TH, "text-right")}>Kingdom rank</TableHead>
+                <TableHead className={cn(TH, "text-right")}>Change</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {p.boards.map((b) => (
+                <TableRow key={b.type}>
+                  <TableCell>{b.name}</TableCell>
+                  <TableCell className={NUM}>{b.label ?? fmt(b.value)}</TableCell>
+                  <TableCell className={NUM}>{b.rank ? `#${b.rank}` : "–"}</TableCell>
+                  <TableCell className={NUM}>
+                    {b.was != null && b.rank != null && b.was !== b.rank
+                      ? <span className={b.rank < b.was ? "text-good" : "text-bad"}>{b.rank < b.was ? "▲" : "▼"} {Math.abs(b.was - b.rank)}</span>
+                      : <span className="text-muted-foreground">–</span>}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Section>
 
-        <section className="panel">
-          <h2>Troops &amp; governor</h2>
-          <dl className="facts">
-            <div><dt>Best troops</dt><dd>{troopLabel(p.troops)}</dd></div>
-            <div><dt>Infantry</dt><dd>{troop(p.troops?.infantry ?? null)}</dd></div>
-            <div><dt>Cavalry</dt><dd>{troop(p.troops?.cavalry ?? null)}</dd></div>
-            <div><dt>Archers</dt><dd>{troop(p.troops?.archer ?? null)}</dd></div>
-            <div><dt>VIP</dt><dd>{p.vip ?? "–"}</dd></div>
-            <div><dt>City</dt><dd>{p.coords ? `X ${p.coords[0]}, Y ${p.coords[1]}` : "–"}</dd></div>
+        <Section title="Troops & governor">
+          <dl className="mb-4 grid grid-cols-2 gap-x-4 gap-y-2.5 sm:grid-cols-3">
+            {facts.map(([label, value]) => (
+              <div key={label} className="min-w-0">
+                <dt className="text-[11px] tracking-wider text-muted-foreground uppercase">{label}</dt>
+                <dd className="mt-0.5 font-mono text-[15px] font-semibold">{value}</dd>
+              </div>
+            ))}
           </dl>
-          <h3 className="subhead">Governor gear</h3>
+          <Subhead>Governor gear</Subhead>
           {p.govGearHidden || !p.govGear ? (
-            <p className="zero">This player hides their governor gear in game.</p>
+            <p className="text-muted-foreground">This player hides their governor gear in game.</p>
           ) : (
-            <table>
-              <thead><tr><th>Slot</th><th>Piece</th><th>Tier</th><th className="num">Stars</th><th className="num">Level</th><th className="num">Score</th></tr></thead>
-              <tbody>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className={TH}>Slot</TableHead>
+                  <TableHead className={TH}>Piece</TableHead>
+                  <TableHead className={TH}>Tier</TableHead>
+                  <TableHead className={cn(TH, "hidden text-right sm:table-cell")}>Stars</TableHead>
+                  <TableHead className={cn(TH, "hidden text-right sm:table-cell")}>Level</TableHead>
+                  <TableHead className={cn(TH, "text-right")}>Score</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {p.govGear.map((i) => (
-                  <tr key={i.slot}>
-                    <td>{i.slot}</td>
-                    <td><span className="with-avatar member-link"><Avatar src={avatarSrc(i.icon)} name={i.name} size={22} />{i.name}</span></td>
-                    <td>{i.tier ?? "–"}</td>
-                    <td className="num">{i.star ?? "–"}</td>
-                    <td className="num">{i.level ?? "–"}</td>
-                    <td className="num">{fmt(i.score)}</td>
-                  </tr>
+                  <TableRow key={i.slot}>
+                    <TableCell>{i.slot}</TableCell>
+                    <TableCell>
+                      <span className="flex items-center gap-2">
+                        <Avatar src={avatarSrc(i.icon)} name={i.name} size={22} />
+                        <span className="max-w-[9rem] truncate">{i.name}</span>
+                      </span>
+                    </TableCell>
+                    <TableCell>{i.tier ?? "–"}</TableCell>
+                    <TableCell className={cn(NUM, "hidden sm:table-cell")}>{i.star ?? "–"}</TableCell>
+                    <TableCell className={cn(NUM, "hidden sm:table-cell")}>{i.level ?? "–"}</TableCell>
+                    <TableCell className={NUM}>{fmt(i.score)}</TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           )}
-        </section>
-      </div>
+        </Section>
+      </Columns>
 
-      <section className="panel">
-        <h2>Hero upgrades since tracking started</h2>
+      <Section title="Hero upgrades since tracking started" flush={p.changes.length > 0}>
         {p.changes.length ? (
-          <div className="tablewrap">
-            <table>
-              <thead><tr><th>Hero</th><th>What</th><th className="num">From</th><th className="num">To</th></tr></thead>
-              <tbody>
-                {p.changes.map((c, i) => (
-                  <tr key={i}><td>{c.hero}</td><td>{c.what}</td><td className="num">{c.from}</td><td className="num">{c.to}</td></tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <Table className={EDGE}>
+            <TableHeader>
+              <TableRow>
+                <TableHead className={TH}>Hero</TableHead>
+                <TableHead className={TH}>What</TableHead>
+                <TableHead className={cn(TH, "text-right")}>From</TableHead>
+                <TableHead className={cn(TH, "text-right")}>To</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {p.changes.map((c, i) => (
+                <TableRow key={i}>
+                  <TableCell>{c.hero}</TableCell>
+                  <TableCell className="whitespace-normal">{c.what}</TableCell>
+                  <TableCell className={NUM}>{c.from}</TableCell>
+                  <TableCell className={NUM}>{c.to}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         ) : (
-          <p className="zero">
+          <p className="text-muted-foreground">
             No hero, skill or gear changes since profiles were first tracked ({dayKey(p.firstAt)}).
             Upgrades show up here as they happen.
           </p>
         )}
-      </section>
+      </Section>
     </>
   );
 }

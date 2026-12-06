@@ -2,23 +2,28 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
+import { ChevronLeft } from "lucide-react";
 import { getMemberHistory } from "@/lib/stats";
 import { getMemberProfile } from "@/lib/readiness";
 import { MemberProfileSections } from "@/components/MemberProfileSections";
 import { fmt } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { Delta } from "@/components/Delta";
 import { TrendChart } from "@/components/TrendChart";
 import { Avatar } from "@/components/Avatar";
 import { getMemberActivity, listEvents } from "@/lib/events";
 import { MemberActivity } from "@/components/MemberActivity";
+import { Placeholder, Section, Stat, StatGrid, Tag } from "@/components/kit";
+import { Badge } from "@/components/ui/badge";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { EDGE, NUM, TH } from "@/components/table-kit";
+
 
 export default function MemberPage({ params }: PageProps<"/member/[uid]">) {
   return (
-    <>
-      <Suspense fallback={<><div className="skeleton" /><div className="skeleton" style={{ height: 300 }} /></>}>
-        <Member params={params} />
-      </Suspense>
-    </>
+    <Suspense fallback={<><Placeholder className="h-20" /><Placeholder /><Placeholder className="h-72" /></>}>
+      <Member params={params} />
+    </Suspense>
   );
 }
 
@@ -41,7 +46,7 @@ async function Member({ params }: { params: PageProps<"/member/[uid]">["params"]
 
   const kpis: [string, React.ReactNode, React.ReactNode][] = [
     ["Power", fmt(cur?.power ?? lastPt?.power), <><Delta value={gain} /> over {daysTracked} day{daysTracked === 1 ? "" : "s"}</>],
-    ["Alliance", m.currentTag ? `[${m.currentTag}]` : "–", cur
+    ["Alliance", m.currentTag ? <Tag>{m.currentTag}</Tag> : "–", cur
       ? (cur.alliance_rank != null ? `R${cur.alliance_rank}` : "rank unknown") + (tags.length > 1 ? ` · also tracked in ${tags.filter((t) => t !== m.currentTag).join(", ")}` : "")
       : `not in a tracked alliance (last in ${lastTag ?? "–"})`],
     ["Power position", m.allianceRankByPower ? `#${m.allianceRankByPower}` : "–", m.currentTag ? `of ${m.allianceSize} in [${m.currentTag}]` : "–"],
@@ -60,70 +65,81 @@ async function Member({ params }: { params: PageProps<"/member/[uid]">["params"]
   });
   rows.reverse();
 
+  const homeTag = m.currentTag ?? lastTag;
+
   return (
     <>
-      <Link href={`/${m.currentTag ?? lastTag ?? ""}`} className="back">← [{m.currentTag ?? lastTag}] members</Link>
-      <header className="page profile">
-        <Avatar src={m.avatar} name={m.name} size={56} />
-        <div>
-          <h1>{m.name}</h1>
-          <span className="sub">
-            Governor ID {m.gid ?? "unknown"}{" "}
-            {!cur && <span className="badge b-muted">Not in a tracked alliance</span>}
-          </span>
+      <header className="mb-4 sm:mb-5">
+        <Link href={`/${homeTag ?? ""}`} className="mb-2 inline-flex items-center gap-1 text-[13px] text-muted-foreground hover:text-foreground">
+          <ChevronLeft className="size-3.5" />[{homeTag}] members
+        </Link>
+        <div className="flex items-center gap-3 sm:gap-4">
+          <Avatar src={m.avatar} name={m.name} size={56} />
+          <div className="min-w-0">
+            <h1 className="truncate font-display text-2xl leading-tight tracking-wide sm:text-[28px]">{m.name}</h1>
+            <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
+              {m.currentTag && <Tag className="font-semibold">{m.currentTag}</Tag>}
+              <span>Governor ID <span className="font-mono">{m.gid ?? "unknown"}</span></span>
+              {!cur && <Badge variant="muted">Not in a tracked alliance</Badge>}
+            </p>
+          </div>
         </div>
       </header>
 
-      <section className="kpis">
-        {kpis.map(([label, value, foot]) => (
-          <div className="kpi" key={label}>
-            <div className="label">{label}</div>
-            <div className="value">{value}</div>
-            <div className="foot">{foot}</div>
-          </div>
-        ))}
-      </section>
+      <StatGrid>
+        {kpis.map(([label, value, foot]) => <Stat key={label} label={label} value={value} foot={foot} />)}
+      </StatGrid>
 
-      <section className="panel">
-        <h2>Power history</h2>
+      <Section title="Power history">
         <TrendChart
           label={`${m.name} power by day`}
           emptyText="The trend line appears after the second daily snapshot."
           points={pts.map((h) => ({ date: h.date, value: h.power!, note: h.tc != null ? `TC${h.tc}` : undefined }))}
         />
-      </section>
+      </Section>
 
       {activity && <MemberActivity a={activity} eventCount={events.length} />}
 
       {profile
         ? <MemberProfileSections p={profile} />
-        : <section className="panel"><h2>Heroes &amp; gear</h2><p className="zero">No full profile captured for this member yet. It&apos;s collected with each daily snapshot.</p></section>}
+        : (
+          <Section title="Heroes & gear">
+            <p className="text-muted-foreground">No full profile captured for this member yet. It&apos;s collected with each daily snapshot.</p>
+          </Section>
+        )}
 
-      <section className="panel">
-        <h2>Daily log</h2>
-        <div className="tablewrap">
-          <table>
-            <thead>
-              <tr><th>Date</th><th>Alliance</th><th className="num">Power</th><th className="num">Change</th><th className="num">TC</th><th className="num">Kills</th><th>Rank</th></tr>
-            </thead>
-            <tbody>
-              {rows.map((h) => (
-                <tr key={h.date}>
-                  <td className="num" style={{ textAlign: "left" }}>{h.until ? `${h.date} – ${h.until}` : h.date}</td>
-                  {h.inAlliance ? <>
-                    <td><Link href={`/${h.tag}`} className="rk">[{h.tag}]</Link></td>
-                    <td className="num">{fmt(h.power)}</td>
-                    <td className="num"><Delta value={h.dPower} /></td>
-                    <td className="num">{h.tc ?? "–"}</td>
-                    <td className="num">{fmt(h.kills)}</td>
-                    <td><span className="rk">{h.rank != null ? `R${h.rank}` : "–"}</span></td>
-                  </> : <td colSpan={6}><span className="badge b-muted">Not in a tracked alliance</span></td>}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <Section title="Daily log" flush>
+        <Table className={EDGE}>
+          <TableHeader>
+            <TableRow>
+              <TableHead className={TH}>Date</TableHead>
+              <TableHead className={cn(TH, "hidden sm:table-cell")}>Alliance</TableHead>
+              <TableHead className={cn(TH, "text-right")}>Power</TableHead>
+              <TableHead className={cn(TH, "pr-4 text-right md:pr-2")}>Change</TableHead>
+              <TableHead className={cn(TH, "hidden text-right md:table-cell")}>TC</TableHead>
+              <TableHead className={cn(TH, "hidden text-right md:table-cell")}>Kills</TableHead>
+              <TableHead className={cn(TH, "hidden md:table-cell")}>Rank</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map((h) => (
+              <TableRow key={h.date}>
+                <TableCell className="font-mono tabular-nums">{h.until ? `${h.date} – ${h.until}` : h.date}</TableCell>
+                {h.inAlliance ? <>
+                  <TableCell className="hidden sm:table-cell">
+                    <Link href={`/${h.tag}`} className="font-mono text-xs font-semibold hover:underline hover:underline-offset-2">[{h.tag}]</Link>
+                  </TableCell>
+                  <TableCell className={NUM}>{fmt(h.power)}</TableCell>
+                  <TableCell className={cn(NUM, "pr-4 md:pr-2")}><Delta value={h.dPower} /></TableCell>
+                  <TableCell className={cn(NUM, "hidden md:table-cell")}>{h.tc ?? "–"}</TableCell>
+                  <TableCell className={cn(NUM, "hidden md:table-cell")}>{fmt(h.kills)}</TableCell>
+                  <TableCell className="hidden font-mono text-xs font-semibold md:table-cell">{h.rank != null ? `R${h.rank}` : "–"}</TableCell>
+                </> : <TableCell colSpan={6}><Badge variant="muted">Not in a tracked alliance</Badge></TableCell>}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </Section>
     </>
   );
 }

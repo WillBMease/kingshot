@@ -1,56 +1,78 @@
 "use client";
 
-import Link from "next/link";
 import { useMemo, useState } from "react";
+import { Download } from "lucide-react";
 import type { MemberStat } from "@/lib/stats";
 import { fmt, pct } from "@/lib/format";
-import { Avatar } from "./Avatar";
-import { Delta } from "./Delta";
+import { cn } from "@/lib/utils";
+import { MemberLink } from "./Avatar";
+import { Delta, RankMove } from "./Delta";
+import { EDGE, NUM, SortHead, STICKY } from "./table-kit";
 import { Sparkline, sharedDomain, type PctDomain } from "./Sparkline";
+import { Badge } from "./ui/badge";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
+import { Table, TableBody, TableCell, TableHeader, TableRow } from "./ui/table";
+import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group";
 
 type SortKey = "name" | "rank" | "tc" | "power" | "growthPct" | "d1" | "d7" | "pct7" | "d30" | "k7" | "flatDays";
+type Tone = "info" | "bad" | "warn" | "good";
 
-function statusText(m: MemberStat): { cls: string; text: string } | null {
-  if (m.isNew && m.firstSeen) return { cls: "b-new", text: m.cameFrom ? `● From ${m.cameFrom}` : `● New ${m.firstSeen.slice(5)}` };
-  if (m.flatDays != null && m.flatDays >= 7) return { cls: "b-bad", text: `■ Flat ${m.flatDays}d` };
-  if (m.flatDays != null && m.flatDays >= 3) return { cls: "b-warn", text: `▲ Flat ${m.flatDays}d` };
-  if (m.pct7 != null && m.pct7 >= 5) return { cls: "b-good", text: "★ Surging" };
+function statusText(m: MemberStat): { tone: Tone; text: string } | null {
+  if (m.isNew && m.firstSeen) return { tone: "info", text: m.cameFrom ? `● From ${m.cameFrom}` : `● New ${m.firstSeen.slice(5)}` };
+  if (m.flatDays != null && m.flatDays >= 7) return { tone: "bad", text: `■ Flat ${m.flatDays}d` };
+  if (m.flatDays != null && m.flatDays >= 3) return { tone: "warn", text: `▲ Flat ${m.flatDays}d` };
+  if (m.pct7 != null && m.pct7 >= 5) return { tone: "good", text: "★ Surging" };
   return null;
 }
 
-function Rank({ m }: { m: MemberStat }) {
-  const label = m.rank != null ? `R${m.rank}` : "–";
-  if (m.rankWas == null || m.rank == null || m.rankWas === m.rank) return <span className="rk">{label}</span>;
-  const up = m.rank > m.rankWas;
-  return <><span className="rk">{label}</span> <span className={up ? "up" : "down"} title={`was R${m.rankWas}`}>{up ? "▲" : "▼"}</span></>;
+/** Under the name: the status badge on phones (where the Status column is hidden), the governor id otherwise. */
+function StatusOrId({ m }: { m: MemberStat }) {
+  const s = statusText(m);
+  return (
+    <>
+      {s && <Badge variant={s.tone} className="mt-0.5 h-4 px-1.5 font-sans text-[10px] sm:hidden">{s.text}</Badge>}
+      <span className={s ? "hidden sm:inline" : undefined}>{m.gid ?? ""}</span>
+    </>
+  );
 }
 
-type Col = { k: SortKey | null; label: string; title?: string; num?: boolean; cell: (m: MemberStat, domain: PctDomain) => React.ReactNode };
+function Rank({ m }: { m: MemberStat }) {
+  return (
+    <span className="whitespace-nowrap">
+      <span className="font-mono text-xs font-semibold">{m.rank != null ? `R${m.rank}` : "–"}</span>{" "}
+      <RankMove now={m.rank} was={m.rankWas} label={(n) => `R${n}`} higherIsBetter />
+    </span>
+  );
+}
+
+// Phones show Member (with its status badge under the name) / Power / 7d; `hide` adds the rest at sm, md and lg.
+type Col = { k: SortKey | null; label: string; title?: string; num?: boolean; hide?: string; cell: (m: MemberStat, domain: PctDomain) => React.ReactNode };
+const MD = "hidden md:table-cell", LG = "hidden lg:table-cell";
 const COLS: Col[] = [
   { k: "name", label: "Member", cell: (m) => (
-      <Link href={`/member/${m.uid}`} className="member-link with-avatar">
-        <Avatar src={m.avatar} name={m.name} />
-        <span><div className="name">{m.name}</div><div className="gid">{m.gid ?? ""}</div></span>
-      </Link>) },
-  { k: "rank", label: "Rank", cell: (m) => <Rank m={m} /> },
-  { k: "tc", label: "TC", num: true, cell: (m) => <>{m.tc ?? "–"}{m.tc30 != null && m.tc30 > 0 && <> <span className="up" title={`+${m.tc30} in 30d`}>▲{m.tc30}</span></>}</> },
-  { k: "power", label: "Power", num: true, cell: (m) => fmt(m.power) },
-  { k: "growthPct", label: "Tracked growth", title: "Power since they were first tracked (up to 90 days). Every row uses the same % scale, so steeper means faster growth.",
-    cell: (m, domain) => m.growthPct == null
-      ? <span className="zero" title="Growth shows once there's a second daily snapshot">1 snapshot so far</span>
-      : (
-      <div className="growth">
-        <Sparkline points={m.spark} domain={domain} />
-        <span className="num"><Delta value={m.growthPct} format={pct} /></span>
+      <div className="max-w-36 sm:max-w-56">
+        <MemberLink uid={m.uid} name={m.name} avatar={m.avatar} sub={<StatusOrId m={m} />} />
       </div>) },
-  { k: "d1", label: "1d", num: true, cell: (m) => <Delta value={m.d1} /> },
+  { k: "rank", label: "Rank", hide: MD, cell: (m) => <Rank m={m} /> },
+  { k: "tc", label: "TC", num: true, hide: LG, cell: (m) => <>{m.tc ?? "–"}{m.tc30 != null && m.tc30 > 0 && <> <span className="text-good" title={`+${m.tc30} in 30d`}>▲{m.tc30}</span></>}</> },
+  { k: "power", label: "Power", num: true, cell: (m) => fmt(m.power) },
+  { k: "growthPct", label: "Tracked growth", hide: MD, title: "Power since they were first tracked (up to 90 days). Every row uses the same % scale, so steeper means faster growth.",
+    cell: (m, domain) => m.growthPct == null
+      ? <span className="text-muted-foreground" title="Growth shows once there's a second daily snapshot">1 snapshot so far</span>
+      : (
+      <div className="flex items-center gap-2">
+        <Sparkline points={m.spark} domain={domain} />
+        <span className={cn(NUM, "min-w-[62px]")}><Delta value={m.growthPct} format={pct} /></span>
+      </div>) },
+  { k: "d1", label: "1d", num: true, hide: LG, cell: (m) => <Delta value={m.d1} /> },
   { k: "d7", label: "7d", num: true, cell: (m) => <Delta value={m.d7} /> },
-  { k: "pct7", label: "7d %", num: true, cell: (m) => <Delta value={m.pct7} format={pct} /> },
-  { k: "d30", label: "30d", num: true, cell: (m) => <Delta value={m.d30} /> },
-  { k: "k7", label: "Kills 7d", num: true, cell: (m) => <Delta value={m.k7} /> },
-  { k: "flatDays", label: "Status", cell: (m) => {
+  { k: "pct7", label: "7d %", num: true, hide: MD, cell: (m) => <Delta value={m.pct7} format={pct} /> },
+  { k: "d30", label: "30d", num: true, hide: LG, cell: (m) => <Delta value={m.d30} /> },
+  { k: "k7", label: "Kills 7d", num: true, hide: LG, cell: (m) => <Delta value={m.k7} /> },
+  { k: "flatDays", label: "Status", hide: "hidden sm:table-cell", cell: (m) => {
       const s = statusText(m);
-      return s && <span className={`badge ${s.cls}`}>{s.text}</span>;
+      return s && <Badge variant={s.tone}>{s.text}</Badge>;
     } },
 ];
 
@@ -111,42 +133,50 @@ export function MembersTable({ members, fileStem }: { members: MemberStat[]; fil
 
   return (
     <>
-      <div className="toolbar">
-        {FILTERS.map((f) => (
-          <button key={f.id} className="chip" aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>
-            {f.label}<span className="n">{counts[f.id]}</span>
-          </button>
-        ))}
-        <input type="search" placeholder="Search name or ID" aria-label="Search members"
-          value={query} onChange={(e) => setQuery(e.target.value)} />
-        <button className="chip" onClick={exportCsv} disabled={!rows.length} title="Download the rows shown as CSV">
-          ⤓ CSV
-        </button>
+      <div className="mb-3 flex flex-col gap-2 px-(--card-spacing) md:flex-row md:items-center">
+        {/* filter chips scroll sideways on phones instead of wrapping */}
+        <div className="-mx-(--card-spacing) min-w-0 overflow-x-auto px-(--card-spacing) [scrollbar-width:none] md:mx-0 md:px-0">
+          <ToggleGroup type="single" variant="outline" value={filter} aria-label="Filter members"
+            onValueChange={(v) => { if (v) setFilter(v); }}>
+            {FILTERS.map((f) => (
+              <ToggleGroupItem key={f.id} value={f.id}
+                className="rounded-full bg-well px-3 text-[13px] data-[state=on]:border-info data-[state=on]:bg-info-soft data-[state=on]:text-info">
+                {f.label}<span className="font-mono text-muted-foreground">{counts[f.id]}</span>
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </div>
+        <div className="flex gap-2 md:ml-auto">
+          <Input type="search" placeholder="Search name or ID" aria-label="Search members"
+            className="h-8 bg-well md:w-52" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <Button variant="outline" onClick={exportCsv} disabled={!rows.length} title="Download the rows shown as CSV">
+            <Download />CSV
+          </Button>
+        </div>
       </div>
-      <div className="tablewrap">
-        <table>
-          <thead>
-            <tr>
-              {COLS.map((c) => (
-                <th key={c.label} className={`${c.num ? "num " : ""}${c.k ? "sortable" : ""}`} title={c.title}
-                  onClick={c.k ? () => onSort(c.k!) : undefined}
-                  aria-sort={c.k === sort.key ? (sort.dir > 0 ? "ascending" : "descending") : undefined}>
-                  {c.label}<span className="arrow">{c.k === sort.key ? (sort.dir > 0 ? "↑" : "↓") : ""}</span>
-                </th>
+      <Table className={EDGE}>
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
+            {COLS.map((c, i) => (
+              <SortHead key={c.label} label={c.label} title={c.title} num={c.num} active={c.k === sort.key} dir={sort.dir}
+                className={cn(c.hide, i === 0 && STICKY)} onSort={c.k ? () => onSort(c.k!) : undefined} />
+            ))}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.length ? rows.map((m) => (
+            <TableRow key={m.uid} className="group/row hover:bg-well">
+              {COLS.map((c, i) => (
+                <TableCell key={c.label} className={cn(c.num && NUM, c.hide, i === 0 && STICKY)}>{c.cell(m, domain)}</TableCell>
               ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.length ? rows.map((m) => (
-              <tr key={m.uid}>
-                {COLS.map((c) => <td key={c.label} className={c.num ? "num" : ""}>{c.cell(m, domain)}</td>)}
-              </tr>
-            )) : (
-              <tr><td colSpan={COLS.length} className="empty">No members match.</td></tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+            </TableRow>
+          )) : (
+            <TableRow className="hover:bg-transparent">
+              <TableCell colSpan={COLS.length} className="py-6 text-center text-muted-foreground">No members match.</TableCell>
+            </TableRow>
+          )}
+        </TableBody>
+      </Table>
     </>
   );
 }

@@ -1,54 +1,59 @@
 import type { BreakdownRow, Breakdowns as B } from "@/lib/stats";
 import { fmt } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { Section } from "./kit";
 import { Delta } from "./Delta";
+import { Badge } from "./ui/badge";
+import { CARD_GRID, EDGE, NUM, ShareBar, TH } from "./table-kit";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table";
 
 const pct1 = (n: number) => n.toFixed(1) + "%";
 
-function Table({ title, rows }: { title: string; rows: BreakdownRow[] }) {
+function BreakdownTable({ title, rows }: { title: string; rows: BreakdownRow[] }) {
   return (
-    <section className="panel breakdown">
-      <h2>{title}</h2>
-      <div className="tablewrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Group</th>
-              <th className="num">Members</th>
-              <th>Share of power</th>
-              <th className="num" title="Average power per member">Avg</th>
-              <th className="num" title="Average 7-day % growth of members in this group">7d avg</th>
-              <th className="num" title="Members with no power change for 3+ days">Flat</th>
-            </tr>
-          </thead>
-          <tbody>
+    <Section title={title} flush>
+      <div className="@container">
+        <Table className={EDGE}>
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead className={TH}>Group</TableHead>
+              <TableHead className={cn(TH, NUM, "hidden @sm:table-cell")}>Members</TableHead>
+              <TableHead className={TH}>Share of power</TableHead>
+              <TableHead className={cn(TH, NUM, "hidden @md:table-cell")} title="Average power per member">Avg</TableHead>
+              <TableHead className={cn(TH, NUM)} title="Average 7-day % growth of members in this group">7d avg</TableHead>
+              <TableHead className={cn(TH, NUM)} title="Members with no power change for 3+ days">Flat</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {rows.map((r) => (
-              <tr key={r.key}>
-                <td><span className="rk">{r.label}</span></td>
-                <td className="num">{r.count}</td>
-                <td>
-                  <div className="share" title={`${fmt(r.power)} total`}>
-                    <span className="share-bar"><span style={{ width: `${Math.max(r.share * 100, 0.5)}%` }} /></span>
-                    <span className="num">{(r.share * 100).toFixed(1)}%</span>
-                  </div>
-                </td>
-                <td className="num">{fmt(r.avg)}</td>
-                <td className="num"><Delta value={r.growth7} format={pct1} /></td>
-                <td className="num">{r.flat ? <span className="badge b-warn">{r.flat}</span> : <span className="zero">0</span>}</td>
-              </tr>
+              <TableRow key={r.key} className="hover:bg-well">
+                <TableCell><span className="font-mono text-xs font-semibold">{r.label}</span></TableCell>
+                <TableCell className={cn(NUM, "hidden @sm:table-cell")}>{r.count}</TableCell>
+                <TableCell>
+                  <ShareBar fraction={Math.max(r.share, 0.005)} title={`${fmt(r.power)} total`}>
+                    {(r.share * 100).toFixed(1)}%
+                  </ShareBar>
+                </TableCell>
+                <TableCell className={cn(NUM, "hidden @md:table-cell")}>{fmt(r.avg)}</TableCell>
+                <TableCell className={NUM}><Delta value={r.growth7} format={pct1} /></TableCell>
+                <TableCell className={NUM}>
+                  {r.flat ? <Badge variant="warn">{r.flat}</Badge> : <span className="text-muted-foreground">0</span>}
+                </TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       </div>
-    </section>
+    </Section>
   );
 }
 
 export function Breakdowns({ data }: { data: B }) {
   return (
-    <div className="breakdowns">
-      <Table title="By alliance rank" rows={data.byRank} />
-      <Table title="By Town Center" rows={data.byTc} />
-      <Table title="By power band" rows={data.byBand} />
+    <div className={CARD_GRID}>
+      <BreakdownTable title="By alliance rank" rows={data.byRank} />
+      <BreakdownTable title="By Town Center" rows={data.byTc} />
+      <BreakdownTable title="By power band" rows={data.byBand} />
     </div>
   );
 }

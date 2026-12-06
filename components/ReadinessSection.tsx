@@ -1,7 +1,13 @@
 import type { Readiness } from "@/lib/readiness";
 import { when } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { Section } from "./kit";
 import { Avatar } from "./Avatar";
+import { CARD_GRID, EDGE, NUM, ShareBar, TH } from "./table-kit";
 import { ReadinessTable } from "./ReadinessTable";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table";
+
+const zero = <span className="text-muted-foreground">0</span>;
 
 /** Alliance-wide heroes, gear, troops and leaderboard presence from the latest full profiles. */
 export function ReadinessSection({ r }: { r: Readiness }) {
@@ -9,75 +15,90 @@ export function ReadinessSection({ r }: { r: Readiness }) {
   const maxTier = Math.max(...r.troopTiers.map((t) => t.count), 1);
   return (
     <>
-      <section className="panel">
-        <h2>Combat readiness</h2>
-        <p className="sub panel-note">
-          From full profiles captured {when(r.takenAt)}: {r.coverage.profiled} of {r.coverage.members} members,
-          {" "}{r.coverage.gearVisible} showing governor gear. Click a column to sort.
-        </p>
+      <Section title="Combat readiness" flush description={<>
+        From full profiles captured {when(r.takenAt)}: {r.coverage.profiled} of {r.coverage.members} members,
+        {" "}{r.coverage.gearVisible} showing governor gear. Tap a column to sort.
+      </>}>
         <ReadinessTable rows={r.rows} />
-      </section>
+      </Section>
 
-      <div className="breakdowns">
-        <section className="panel">
-          <h2>Defense heroes fielded</h2>
-          <table>
-            <thead><tr><th>Hero</th><th>Members using</th><th className="num">Avg excl</th><th className="num">Avg gear +</th></tr></thead>
-            <tbody>
-              {r.heroUsage.map((h) => (
-                <tr key={h.name}>
-                  <td><span className="member-link with-avatar"><Avatar src={h.icon} name={h.name} size={24} />{h.name}</span></td>
-                  <td>
-                    <div className="share">
-                      <span className="share-bar"><span style={{ width: `${(h.count / maxUse) * 100}%` }} /></span>
-                      <span className="num">{h.count}</span>
-                    </div>
-                  </td>
-                  <td className="num">{h.avgExcl.toFixed(1)}</td>
-                  <td className="num">+{h.avgEnh.toFixed(0)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
+      <div className={CARD_GRID}>
+        <Section title="Defense heroes fielded" flush>
+          <div className="@container">
+            <Table className={EDGE}>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead className={TH}>Hero</TableHead>
+                  <TableHead className={TH}>Members using</TableHead>
+                  <TableHead className={cn(TH, NUM)}>Avg excl</TableHead>
+                  <TableHead className={cn(TH, NUM, "hidden @sm:table-cell")}>Avg gear +</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {r.heroUsage.map((h) => (
+                  <TableRow key={h.name} className="hover:bg-well">
+                    <TableCell>
+                      <span className="flex items-center gap-2.5"><Avatar src={h.icon} name={h.name} size={24} />{h.name}</span>
+                    </TableCell>
+                    <TableCell><ShareBar fraction={h.count / maxUse}>{h.count}</ShareBar></TableCell>
+                    <TableCell className={NUM}>{h.avgExcl.toFixed(1)}</TableCell>
+                    <TableCell className={cn(NUM, "hidden @sm:table-cell")}>+{h.avgEnh.toFixed(0)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </Section>
 
-        <section className="panel">
-          <h2>Troop tiers</h2>
-          <table>
-            <thead><tr><th>Best tier</th><th>Members</th></tr></thead>
-            <tbody>
+        <Section title="Troop tiers" flush>
+          <Table className={EDGE}>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className={TH}>Best tier</TableHead>
+                <TableHead className={cn(TH, "w-full")}>Members</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {r.troopTiers.map((t) => (
-                <tr key={t.label}>
-                  <td><span className="rk">{t.label === "–" ? "Unknown" : t.label}</span></td>
-                  <td>
-                    <div className="share">
-                      <span className="share-bar"><span style={{ width: `${(t.count / maxTier) * 100}%` }} /></span>
-                      <span className="num">{t.count}</span>
-                    </div>
-                  </td>
-                </tr>
+                <TableRow key={t.label} className="hover:bg-well">
+                  <TableCell><span className="font-mono text-xs font-semibold">{t.label === "–" ? "Unknown" : t.label}</span></TableCell>
+                  <TableCell><ShareBar fraction={t.count / maxTier}>{t.count}</ShareBar></TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
-        </section>
+            </TableBody>
+          </Table>
+        </Section>
 
-        <section className="panel">
-          <h2>Kingdom leaderboard presence</h2>
-          <table>
-            <thead><tr><th>Board</th><th className="num">Top 10</th><th className="num">Top 50</th><th className="num">Top 100</th><th>Best</th></tr></thead>
-            <tbody>
-              {r.topSpots.map((s) => (
-                <tr key={s.board}>
-                  <td>{s.board}</td>
-                  <td className="num">{s.top10 || <span className="zero">0</span>}</td>
-                  <td className="num">{s.top50 || <span className="zero">0</span>}</td>
-                  <td className="num">{s.top100 || <span className="zero">0</span>}</td>
-                  <td className="best">{s.best ? <><span className="num">#{s.best.rank}</span> {s.best.name}</> : "–"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
+        <Section title="Kingdom leaderboard presence" flush>
+          <div className="@container">
+            <Table className={EDGE}>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead className={TH}>Board</TableHead>
+                  <TableHead className={cn(TH, NUM)}>Top 10</TableHead>
+                  <TableHead className={cn(TH, NUM, "hidden @sm:table-cell")}>Top 50</TableHead>
+                  <TableHead className={cn(TH, NUM)}>Top 100</TableHead>
+                  <TableHead className={TH}>Best</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {r.topSpots.map((s) => (
+                  <TableRow key={s.board} className="hover:bg-well">
+                    <TableCell>{s.board}</TableCell>
+                    <TableCell className={NUM}>{s.top10 || zero}</TableCell>
+                    <TableCell className={cn(NUM, "hidden @sm:table-cell")}>{s.top50 || zero}</TableCell>
+                    <TableCell className={NUM}>{s.top100 || zero}</TableCell>
+                    <TableCell>
+                      <div className="max-w-36 truncate @md:max-w-48" title={s.best ? `#${s.best.rank} ${s.best.name}` : undefined}>
+                        {s.best ? <><span className={NUM}>#{s.best.rank}</span> {s.best.name}</> : "–"}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </Section>
       </div>
     </>
   );

@@ -79,6 +79,9 @@ Without `DATABASE_URL`, everything uses a local Postgres at `postgresql://localh
 `npm run copy-db` copies that local database into `DATABASE_URL` (refuses if the target already has
 snapshots; add `-- --force` to replace them).
 
+UI: Tailwind CSS v4 + shadcn/ui, phone-first. Tokens, building blocks and layout rules are in
+[docs/design-system.md](docs/design-system.md); add shadcn components with `npx shadcn@latest add <name>`.
+
 Settings: `SITE_PASSWORD` turns on a shared-password login page (`proxy.ts`; currently off on the live
 site), `DISPLAY_TZ` sets the time zone for displayed times (default `America/Los_Angeles`) and
 `ROSTER_KID` the kingdom.

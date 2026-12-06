@@ -5,28 +5,37 @@ import type { Metadata } from "next";
 import { getKingdom, type KingdomAlliance } from "@/lib/kingdom";
 import { HOME } from "@/lib/config";
 import { fmt, pct, when } from "@/lib/format";
-import { Delta } from "@/components/Delta";
+import { cn } from "@/lib/utils";
+import { Delta, RankMove } from "@/components/Delta";
 import { Sparkline, sharedDomain } from "@/components/Sparkline";
+import { Empty, Note, PageHeader, Placeholder, Section, Stat, StatGrid } from "@/components/kit";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { EDGE, NUM, TH } from "@/components/table-kit";
 
 export const metadata: Metadata = { title: "Kingdom" };
 
+
 export default function KingdomPage() {
   return (
-    <Suspense fallback={<div className="skeleton" style={{ height: 400 }} />}>
+    <Suspense fallback={<Placeholder className="h-[400px]" />}>
       <Body />
     </Suspense>
   );
 }
 
 function Name({ a }: { a: KingdomAlliance }) {
-  const label = <><span className="rk">[{a.abbr}]</span> {a.name}</>;
-  return a.tracked ? <Link href={`/${a.abbr}`}>{label}</Link> : label;
+  const label = (
+    <span className="block max-w-[9.5rem] truncate sm:max-w-[16rem] lg:max-w-none">
+      <span className="font-mono text-xs font-semibold">[{a.abbr}]</span> {a.name}
+    </span>
+  );
+  return a.tracked ? <Link href={`/${a.abbr}`} className="hover:underline hover:underline-offset-2">{label}</Link> : label;
 }
 
 async function Body() {
   await connection();
   const k = await getKingdom();
-  if (!k) return <div className="panel empty">No kingdom board data yet. It&apos;s stored with each daily snapshot.</div>;
+  if (!k) return <Empty card>No kingdom board data yet. It&apos;s stored with each daily snapshot.</Empty>;
 
   const home = k.alliances.find((a) => a.home);
   const above = home?.rank ? k.alliances.find((a) => a.rank === home.rank! - 1) : undefined;
@@ -47,60 +56,71 @@ async function Body() {
 
   return (
     <>
-      <header className="page">
-        <h1>Kingdom #{k.kid}</h1>
-        <span className="sub">Top 30 alliances by power · as of {when(k.takenAt)} · {k.days} day{k.days === 1 ? "" : "s"} of history</span>
-      </header>
+      <PageHeader
+        title={<>Kingdom #{k.kid}</>}
+        sub={<>Top 30 alliances by power · as of {when(k.takenAt)} · {k.days} day{k.days === 1 ? "" : "s"} of history</>}
+      />
 
-      <div className="kpis">
-        {kpis.map(([label, value, foot]) => (
-          <div key={label} className="kpi"><div className="label">{label}</div><div className="value">{value}</div><div className="foot">{foot}</div></div>
-        ))}
-      </div>
+      <StatGrid cols={4}>
+        {kpis.map(([label, value, foot]) => <Stat key={label} label={label} value={value} foot={foot} />)}
+      </StatGrid>
 
       {fastest.length > 0 && (
-        <p className="note">
+        <Note>
           Growing fastest over 7 days:{" "}
           {fastest.map((a, i) => <span key={a.aid}>{i > 0 && ", "}<strong>[{a.abbr}]</strong> {a.pct7! >= 0 ? "+" : ""}{a.pct7!.toFixed(1)}%</span>)}.
           {k.days < 7 && <> With {k.days} day{k.days === 1 ? "" : "s"} of history, 7d compares against the earliest snapshot.</>}
-        </p>
+        </Note>
       )}
 
-      <section className="panel">
-        <h2>Alliances</h2>
-        <p className="sub panel-note">Trend lines share one scale, so steeper means faster growth. &quot;vs [{HOME.tag}]&quot; is the power gap to us.</p>
-        <div className="tablewrap">
-          <table>
-            <thead>
-              <tr>
-                <th className="num">#</th><th>Alliance</th><th className="num">Power</th><th className="num">1d</th>
-                <th className="num">7d</th><th className="num">7d %</th><th className="num">Share</th>
-                <th className="num">vs [{HOME.tag}]</th><th>Trend</th>
-              </tr>
-            </thead>
-            <tbody>
-              {k.alliances.map((a) => (
-                <tr key={a.aid} className={a.home ? "ours" : a.tracked ? "sister" : ""}>
-                  <td className="num">
-                    {a.rank}
-                    {a.rankWas != null && a.rank != null && a.rankWas !== a.rank && (
-                      <> <span className={a.rank < a.rankWas ? "up" : "down"} title={`was #${a.rankWas}`}>{a.rank < a.rankWas ? "▲" : "▼"}</span></>
-                    )}
-                  </td>
-                  <td><Name a={a} /></td>
-                  <td className="num">{fmt(a.power)}</td>
-                  <td className="num"><Delta value={a.d1} /></td>
-                  <td className="num"><Delta value={a.d7} /></td>
-                  <td className="num">{a.pct7 == null ? <span className="zero">–</span> : <span className={a.pct7 > 0 ? "up" : a.pct7 < 0 ? "down" : "zero"}>{a.pct7 > 0 ? "+" : ""}{a.pct7.toFixed(1)}%</span>}</td>
-                  <td className="num">{a.share == null ? "–" : pct(a.share)}</td>
-                  <td className="num">{a.home ? <span className="zero">us</span> : <Delta value={a.vsHome} />}</td>
-                  <td><Sparkline points={a.series} domain={domain} /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <Section
+        flush
+        title="Alliances"
+        description={<>Trend lines share one scale, so steeper means faster growth. &quot;vs [{HOME.tag}]&quot; is the power gap to us.</>}
+      >
+        <Table className={EDGE}>
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead className={cn(TH, "sticky left-0 z-10 bg-card")}><span className="inline-block w-9 pr-2 text-right">#</span>Alliance</TableHead>
+              <TableHead className={cn(TH, "text-right")}>Power</TableHead>
+              <TableHead className={cn(TH, "hidden text-right md:table-cell")}>1d</TableHead>
+              <TableHead className={cn(TH, "pr-4 text-right md:pr-2")}>7d</TableHead>
+              <TableHead className={cn(TH, "hidden text-right lg:table-cell")}>7d %</TableHead>
+              <TableHead className={cn(TH, "hidden text-right lg:table-cell")}>Share</TableHead>
+              <TableHead className={cn(TH, "hidden text-right md:table-cell")}>vs [{HOME.tag}]</TableHead>
+              <TableHead className={cn(TH, "hidden md:table-cell")}>Trend</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {k.alliances.map((a) => {
+              const bg = a.home ? "bg-brand-soft hover:bg-brand-soft" : a.tracked ? "bg-well hover:bg-well" : "";
+              return (
+                <TableRow key={a.aid} className={cn("border-grid", bg)}>
+                  <TableCell className={cn("sticky left-0 z-10 font-medium", a.home ? "bg-brand-soft" : a.tracked ? "bg-well" : "bg-card")}>
+                    <div className="flex max-w-44 items-center sm:max-w-none">
+                      <span className="w-9 flex-none pr-2 text-right font-mono text-xs whitespace-nowrap text-muted-foreground">
+                        <RankMove now={a.rank} was={a.rankWas} /> {a.rank}
+                      </span>
+                      <span className="min-w-0 truncate"><Name a={a} /></span>
+                    </div>
+                  </TableCell>
+                  <TableCell className={NUM}>{fmt(a.power)}</TableCell>
+                  <TableCell className={cn(NUM, "hidden md:table-cell")}><Delta value={a.d1} /></TableCell>
+                  <TableCell className={cn(NUM, "pr-4 md:pr-2")}><Delta value={a.d7} /></TableCell>
+                  <TableCell className={cn(NUM, "hidden lg:table-cell")}>
+                    {a.pct7 == null
+                      ? <span className="text-muted-foreground">–</span>
+                      : <span className={a.pct7 > 0 ? "text-good" : a.pct7 < 0 ? "text-bad" : "text-muted-foreground"}>{a.pct7 > 0 ? "+" : ""}{a.pct7.toFixed(1)}%</span>}
+                  </TableCell>
+                  <TableCell className={cn(NUM, "hidden lg:table-cell")}>{a.share == null ? "–" : pct(a.share)}</TableCell>
+                  <TableCell className={cn(NUM, "hidden md:table-cell")}>{a.home ? <span className="text-muted-foreground">us</span> : <Delta value={a.vsHome} />}</TableCell>
+                  <TableCell className="hidden md:table-cell"><Sparkline points={a.series} domain={domain} /></TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </Section>
     </>
   );
 }

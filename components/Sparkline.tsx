@@ -39,14 +39,14 @@ export function Sparkline({ points, domain, width = 96, height = 26 }: {
   const title = `${v0[0]} → ${v1[0]}: ${fmt(v0[1])} → ${fmt(v1[1])} (${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%)`;
 
   return (
-    <svg className="spark" width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={title}>
+    <svg className="block" width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={title}>
       <title>{title}</title>
       <clipPath id={clipId}><rect x={0} y={0} width={width} height={height} /></clipPath>
-      {lo < 0 && hi > 0 && <line className="zero" x1={pad} x2={width - pad} y1={y(0)} y2={y(0)} />}
+      {lo < 0 && hi > 0 && <line className="stroke-border [stroke-dasharray:2_2]" x1={pad} x2={width - pad} y1={y(0)} y2={y(0)} />}
       <g clipPath={`url(#${clipId})`}>
-        <path d={d} />
-        {showDots ? dots.map(([cx, cy], i) => <circle key={i} cx={cx} cy={cy} r={i === dots.length - 1 ? 2.5 : 1.75} />)
-          : <circle cx={last[0]} cy={last[1]} r={2.5} />}
+        <path d={d} className="fill-none stroke-series stroke-[1.5]" />
+        {showDots ? dots.map(([cx, cy], i) => <circle key={i} className="fill-series" cx={cx} cy={cy} r={i === dots.length - 1 ? 2.5 : 1.75} />)
+          : <circle className="fill-series" cx={last[0]} cy={last[1]} r={2.5} />}
       </g>
     </svg>
   );

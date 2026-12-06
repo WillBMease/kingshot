@@ -6,20 +6,25 @@ import { findAlliance } from "@/lib/config";
 import { getAllianceSummaries, getDashboard } from "@/lib/stats";
 import { readLastRun } from "@/lib/lastRun";
 import { fmt, when } from "@/lib/format";
-import { Delta } from "@/components/Delta";
+import { cn } from "@/lib/utils";
+import { Columns, Empty, Note, PageHeader, Placeholder, Problem, Section, Stat, StatGrid, Tag } from "@/components/kit";
+import { Delta, RankMove } from "@/components/Delta";
 import { TrendChart } from "@/components/TrendChart";
 import { MembersTable } from "@/components/MembersTable";
-import { Avatar } from "@/components/Avatar";
+import { MemberLink } from "@/components/Avatar";
 import { AllianceSwitcher } from "@/components/AllianceSwitcher";
 import { Insights } from "@/components/Insights";
 import { Breakdowns } from "@/components/Breakdowns";
+import { EDGE, NUM, TH } from "@/components/table-kit";
 import { ReadinessSection } from "@/components/ReadinessSection";
 import { getReadiness, readinessInsights } from "@/lib/readiness";
 import { AllianceTabs } from "@/components/AllianceTabs";
+import { Badge } from "@/components/ui/badge";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 export default function AlliancePage({ params }: PageProps<"/[tag]">) {
   return (
-    <Suspense fallback={<><div className="skeleton" /><div className="skeleton" style={{ height: 400 }} /></>}>
+    <Suspense fallback={<><Placeholder /><Placeholder className="h-[400px]" /></>}>
       <Dashboard params={params} />
     </Suspense>
   );
@@ -34,9 +39,9 @@ async function Dashboard({ params }: { params: PageProps<"/[tag]">["params"] }) 
   const [d, summaries, readiness, lastRun] = await Promise.all([
     getDashboard(alliance.tag), getAllianceSummaries(), getReadiness(alliance.tag), readLastRun("snapshot")]);
   const failed = lastRun && !lastRun.ok ? (
-    <p className="alert" role="alert">
+    <Problem>
       <strong>Last snapshot attempt failed</strong> ({when(lastRun.at)}): {lastRun.message}
-    </p>
+    </Problem>
   ) : null;
   const switcher = <AllianceSwitcher alliances={summaries} current={alliance.tag} />;
 
@@ -45,9 +50,9 @@ async function Dashboard({ params }: { params: PageProps<"/[tag]">["params"] }) 
       <>
         {switcher}
         {failed}
-        <div className="panel empty">
-          No snapshots of [{alliance.tag}] yet. Run <code>npm run snapshot</code> to take the first one.
-        </div>
+        <Empty card>
+          No snapshots of [{alliance.tag}] yet. Run <code className="font-mono text-[12.5px]">npm run snapshot</code> to take the first one.
+        </Empty>
       </>
     );
   }
@@ -66,46 +71,39 @@ async function Dashboard({ params }: { params: PageProps<"/[tag]">["params"] }) 
   return (
     <>
       {switcher}
-      <header className="page">
-        <h1><span className="tag">[{d.tag}]</span> {d.name}</h1>
-        <span className="sub">
-          Kingdom #{d.kid} · updated {when(d.takenAt)} · {d.series.length} day{d.series.length === 1 ? "" : "s"} of history
-        </span>
-      </header>
+      <PageHeader
+        title={<><Tag>{d.tag}</Tag> {d.name}</>}
+        sub={<>Kingdom #{d.kid} · updated {when(d.takenAt)} · {d.series.length} day{d.series.length === 1 ? "" : "s"} of history</>}
+      />
       <AllianceTabs tag={d.tag} current="overview" />
 
       {failed}
       {!failed && d.ageHours > 30 && (
-        <p className="alert" role="alert">
+        <Problem>
           <strong>No new snapshot for {Math.floor(d.ageHours / 24)}d {Math.round(d.ageHours % 24)}h.</strong>{" "}
           The scheduled snapshot job may not be running.
-        </p>
+        </Problem>
       )}
 
       {d.historyDays < 7 && (
-        <p className="note">
+        <Note>
           Tracking started {when(d.firstAt)}. The 7- and 30-day numbers compare against the earliest
           snapshot until there&apos;s enough history, and flat-power flags need at least two days.
-        </p>
+        </Note>
       )}
 
-      <section className="kpis">
-        {kpis.map(([label, value, foot]) => (
-          <div className="kpi" key={label}>
-            <div className="label">{label}</div>
-            <div className="value">{value}</div>
-            <div className="foot">{foot}</div>
-          </div>
+      <StatGrid>
+        {kpis.map(([label, value, foot], i) => (
+          // five tiles in a 2-column phone grid: let the last one span the row
+          <Stat key={label} label={label} value={value} foot={foot} className={cn(i === kpis.length - 1 && "col-span-2 md:col-span-1")} />
         ))}
-      </section>
+      </StatGrid>
 
-      <section className="panel">
-        <h2>Insights</h2>
+      <Section title="Insights">
         <Insights items={[...d.insights, ...(readiness ? readinessInsights(readiness) : [])]} />
-      </section>
+      </Section>
 
-      <section className="panel">
-        <h2>Alliance power</h2>
+      <Section title="Alliance power">
         <TrendChart
           label="Alliance power by day"
           emptyText="The trend line appears after the second daily snapshot."
@@ -113,75 +111,84 @@ async function Dashboard({ params }: { params: PageProps<"/[tag]">["params"] }) 
             date: s.date, value: s.power!, note: `${s.count} members`,
           }))}
         />
-      </section>
+      </Section>
 
-      <section className="panel">
-        <h2>Members</h2>
+      <Section title="Members" flush>
         <MembersTable members={d.members} fileStem={`${d.tag}-${d.series[d.series.length - 1].date}`} />
-      </section>
+      </Section>
 
       <Breakdowns data={d.breakdowns} />
 
       {readiness && <ReadinessSection r={readiness} />}
 
-      <div className="cols">
-        <section className="panel">
-          <h2>Kingdom alliances</h2>
-          <div className="tablewrap">
-            {d.board.length ? (
-              <table>
-                <thead><tr><th className="num">#</th><th>Alliance</th><th className="num">Power</th><th className="num">7d</th></tr></thead>
-                <tbody>
-                  {d.board.map((r) => (
-                    <tr key={`${r.rank}-${r.abbr}`} className={r.ours ? "ours" : r.tracked ? "sister" : ""}>
-                      <td className="num">
-                        {r.rank}
-                        {r.rankWas != null && r.rank != null && r.rankWas !== r.rank && (
-                          <> <span className={r.rank < r.rankWas ? "up" : "down"} title={`was #${r.rankWas}`}>
-                            {r.rank < r.rankWas ? "▲" : "▼"}</span></>
-                        )}
-                      </td>
-                      <td>
+      <Columns>
+        <Section title="Kingdom alliances" flush>
+          {d.board.length ? (
+            <Table className={EDGE}>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead className={cn(TH, NUM)}>#</TableHead>
+                  <TableHead className={TH}>Alliance</TableHead>
+                  <TableHead className={cn(TH, NUM)}>Power</TableHead>
+                  <TableHead className={cn(TH, NUM)}>7d</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {d.board.map((r) => (
+                  <TableRow key={`${r.rank}-${r.abbr}`}
+                    className={r.ours ? "bg-brand-soft hover:bg-brand-soft" : r.tracked ? "bg-well hover:bg-well" : "hover:bg-well"}>
+                    <TableCell className={NUM}>
+                      {r.rank} <RankMove now={r.rank} was={r.rankWas} />
+                    </TableCell>
+                    <TableCell>
+                      <div className="max-w-40 truncate sm:max-w-64 lg:max-w-none" title={`[${r.abbr}] ${r.name}`}>
                         {r.tracked && !r.ours
-                          ? <Link href={`/${r.abbr}`}><span className="rk">[{r.abbr}]</span> {r.name}</Link>
-                          : <><span className="rk">[{r.abbr}]</span> {r.name}</>}
-                      </td>
-                      <td className="num">{fmt(r.score)}</td>
-                      <td className="num"><Delta value={r.d7} /></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : <div className="empty">No kingdom board data yet.</div>}
-          </div>
-        </section>
+                          ? <Link href={`/${r.abbr}`} className="hover:underline"><span className="font-mono text-xs font-semibold">[{r.abbr}]</span> {r.name}</Link>
+                          : <><span className="font-mono text-xs font-semibold">[{r.abbr}]</span> {r.name}</>}
+                      </div>
+                    </TableCell>
+                    <TableCell className={NUM}>{fmt(r.score)}</TableCell>
+                    <TableCell className={NUM}><Delta value={r.d7} /></TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          ) : <Empty>No kingdom board data yet.</Empty>}
+        </Section>
 
-        <section className="panel">
-          <h2>Left in the last 30 days</h2>
-          <div className="tablewrap">
-            {d.left.length ? (
-              <table>
-                <thead><tr><th>Member</th><th className="num">Power</th><th className="num">Last seen</th><th>Now</th></tr></thead>
-                <tbody>
-                  {d.left.map((m) => (
-                    <tr key={m.uid}>
-                      <td>
-                        <Link href={`/member/${m.uid}`} className="member-link with-avatar">
-                          <Avatar src={m.avatar} name={m.name} size={28} />
-                          <span><div className="name">{m.name}</div><div className="gid">{m.gid ?? ""}</div></span>
-                        </Link>
-                      </td>
-                      <td className="num">{fmt(m.power)}</td>
-                      <td className="num">{m.lastSeen}</td>
-                      <td>{m.nowIn ? <Link href={`/${m.nowIn}`} className="badge b-new">→ {m.nowIn}</Link> : <span className="zero">–</span>}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : <div className="empty">Nobody has left since tracking started.</div>}
-          </div>
-        </section>
-      </div>
+        <Section title="Left in the last 30 days" flush>
+          {d.left.length ? (
+            <Table className={EDGE}>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead className={TH}>Member</TableHead>
+                  <TableHead className={cn(TH, NUM)}>Power</TableHead>
+                  <TableHead className={cn(TH, NUM, "hidden sm:table-cell")}>Last seen</TableHead>
+                  <TableHead className={TH}>Now</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {d.left.map((m) => (
+                  <TableRow key={m.uid} className="hover:bg-well">
+                    <TableCell>
+                      <div className="max-w-40 sm:max-w-56">
+                        <MemberLink uid={m.uid} name={m.name} avatar={m.avatar} gid={m.gid} size={28} />
+                      </div>
+                    </TableCell>
+                    <TableCell className={NUM}>{fmt(m.power)}</TableCell>
+                    <TableCell className={cn(NUM, "hidden sm:table-cell")}>{m.lastSeen}</TableCell>
+                    <TableCell>
+                      {m.nowIn
+                        ? <Badge variant="info" asChild><Link href={`/${m.nowIn}`}>→ {m.nowIn}</Link></Badge>
+                        : <span className="text-muted-foreground">–</span>}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          ) : <Empty>Nobody has left since tracking started.</Empty>}
+        </Section>
+      </Columns>
     </>
   );
 }

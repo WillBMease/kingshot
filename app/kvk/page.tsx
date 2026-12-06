@@ -6,14 +6,20 @@ import { getKvk, type KvkRankRow } from "@/lib/events";
 import { KID } from "@/lib/config";
 import { readLastRun } from "@/lib/lastRun";
 import { fmt, when } from "@/lib/format";
-import { Avatar } from "@/components/Avatar";
+import { cn } from "@/lib/utils";
+import { Avatar, MemberLink } from "@/components/Avatar";
 import { Delta } from "@/components/Delta";
+import { Columns, PageHeader, Placeholder, Problem, Section } from "@/components/kit";
+import { Badge } from "@/components/ui/badge";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { EDGE, NUM, TH } from "@/components/table-kit";
 
 export const metadata: Metadata = { title: "KvK" };
 
+
 export default function KvkPage({ searchParams }: PageProps<"/kvk">) {
   return (
-    <Suspense fallback={<div className="skeleton" style={{ height: 400 }} />}>
+    <Suspense fallback={<Placeholder className="h-[400px]" />}>
       <Body searchParams={searchParams} />
     </Suspense>
   );
@@ -21,29 +27,46 @@ export default function KvkPage({ searchParams }: PageProps<"/kvk">) {
 
 function RankTable({ rows, players }: { rows: KvkRankRow[]; players: boolean }) {
   return (
-    <div className="tablewrap">
-      <table>
-        <thead><tr><th className="num">#</th><th>{players ? "Player" : "Alliance"}</th><th>Kingdom</th><th className="num">Prep points</th>{players && <th className="num">Power</th>}</tr></thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.entity} className={r.tracked ? "tracked" : ""}>
-              <td className="num">{r.rank ?? r.pairRank ?? "–"}</td>
-              <td>
-                {players ? (
-                  <span className="member-link with-avatar">
-                    <Avatar src={r.avatar} name={r.name} size={24} />
-                    <span>{r.tracked ? <Link href={`/member/${r.entity}`}>{r.name}</Link> : r.name}{r.abbr && <span className="gid"> [{r.abbr}]</span>}</span>
-                  </span>
-                ) : <><span className="rk">[{r.abbr}]</span> {r.name}</>}
-              </td>
-              <td><span className={r.ours ? "badge b-new" : "badge b-muted"}>{r.ours ? "● Us" : `#${r.kid ?? "?"}`}</span></td>
-              <td className="num">{fmt(r.score)}</td>
-              {players && <td className="num">{fmt(r.power)}</td>}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <Table className={EDGE}>
+      <TableHeader>
+        <TableRow className="hover:bg-transparent">
+          <TableHead className={cn(TH, "w-10 text-right")}>#</TableHead>
+          <TableHead className={cn(TH, "sticky left-0 z-10 bg-card")}>{players ? "Player" : "Alliance"}</TableHead>
+          <TableHead className={TH}>Kingdom</TableHead>
+          <TableHead className={cn(TH, "text-right", players && "pr-4 md:pr-2")}>Prep points</TableHead>
+          {players && <TableHead className={cn(TH, "hidden text-right md:table-cell")}>Power</TableHead>}
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((r) => (
+          <TableRow key={r.entity} className={cn("border-grid", r.tracked && "bg-brand-soft hover:bg-brand-soft")}>
+            <TableCell className={NUM}>{r.rank ?? r.pairRank ?? "–"}</TableCell>
+            <TableCell className={cn("sticky left-0 z-10 max-w-[11rem] sm:max-w-[16rem]", r.tracked ? "bg-brand-soft" : "bg-card")}>
+              {players ? (
+                r.tracked
+                  ? <MemberLink uid={r.entity} name={r.name} avatar={r.avatar} size={24} sub={r.abbr ? `[${r.abbr}]` : undefined} />
+                  : (
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <Avatar src={r.avatar} name={r.name} size={24} />
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium">{r.name}</span>
+                        {r.abbr && <span className="block truncate font-mono text-[11px] text-muted-foreground">[{r.abbr}]</span>}
+                      </span>
+                    </span>
+                  )
+              ) : (
+                <span className="block truncate"><span className="font-mono text-xs font-semibold">[{r.abbr}]</span> {r.name}</span>
+              )}
+            </TableCell>
+            <TableCell>
+              <Badge variant={r.ours ? "info" : "muted"}>{r.ours ? "● Us" : `#${r.kid ?? "?"}`}</Badge>
+            </TableCell>
+            <TableCell className={cn(NUM, players && "pr-4 md:pr-2")}>{fmt(r.score)}</TableCell>
+            {players && <TableCell className={cn(NUM, "hidden md:table-cell")}>{fmt(r.power)}</TableCell>}
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
   );
 }
 
@@ -54,16 +77,15 @@ async function Body({ searchParams }: { searchParams: PageProps<"/kvk">["searchP
   if (!k) {
     return (
       <>
-        <header className="page"><h1>KvK</h1></header>
-        {lastRun && !lastRun.ok && <p className="alert" role="alert"><strong>Last KvK check failed:</strong> {lastRun.message}</p>}
-        <section className="panel">
-          <h2>Kingdom #{KID} isn&apos;t in a KvK yet</h2>
+        <PageHeader title="KvK" />
+        {lastRun && !lastRun.ok && <Problem><strong>Last KvK check failed:</strong> {lastRun.message}</Problem>}
+        <Section title={<>Kingdom #{KID} isn&apos;t in a KvK yet</>}>
           <p>
             Our kingdom isn&apos;t eligible for the current KvK season. This page fills in on its own once a matchup is
             announced.
           </p>
-          {lastRun?.ok && <p className="sub">Last checked {when(lastRun.at)}.</p>}
-        </section>
+          {lastRun?.ok && <p className="mt-2 text-muted-foreground">Last checked {when(lastRun.at)}.</p>}
+        </Section>
       </>
     );
   }
@@ -77,60 +99,89 @@ async function Body({ searchParams }: { searchParams: PageProps<"/kvk">["searchP
 
   return (
     <>
-      <header className="page">
-        <h1>KvK season {k.season}</h1>
-        <span className="sub">{k.bye ? "Bye this season" : `vs kingdom #${k.opponent ?? "?"}`} · stage {k.stage ?? "–"} · updated {when(k.updatedAt)}</span>
-      </header>
-      {lastRun && !lastRun.ok && <p className="alert" role="alert"><strong>Last KvK check failed:</strong> {lastRun.message}</p>}
+      <PageHeader
+        title={<>KvK season {k.season}</>}
+        sub={<>{k.bye ? "Bye this season" : `vs kingdom #${k.opponent ?? "?"}`} · stage {k.stage ?? "–"} · updated {when(k.updatedAt)}</>}
+      />
+      {lastRun && !lastRun.ok && <Problem><strong>Last KvK check failed:</strong> {lastRun.message}</Problem>}
 
       {!k.bye && (
-        <section className="panel">
-          <div className="vs">
-            <div className="side"><div className="label">#{KID} (us)</div><div className="value">{fmt(k.score)}</div></div>
-            <div className="mid">vs</div>
-            <div className="side"><div className="label">#{k.opponent ?? "?"}</div><div className="value">{fmt(k.opponentScore)}</div></div>
+        <Section flush>
+          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-4 text-center sm:gap-3">
+            <div className="min-w-0">
+              <div className="text-[11px] font-medium tracking-wider text-muted-foreground uppercase sm:text-xs">#{KID} (us)</div>
+              <div className="font-mono text-xl font-semibold sm:text-[26px]">{fmt(k.score)}</div>
+            </div>
+            <div className="font-display text-base font-bold text-brand sm:text-lg">vs</div>
+            <div className="min-w-0">
+              <div className="text-[11px] font-medium tracking-wider text-muted-foreground uppercase sm:text-xs">#{k.opponent ?? "?"}</div>
+              <div className="font-mono text-xl font-semibold sm:text-[26px]">{fmt(k.opponentScore)}</div>
+            </div>
           </div>
-          <p className="sub" style={{ textAlign: "center", marginTop: 8 }}>{lead != null && <>Lead: <Delta value={lead} /></>}</p>
+          <p className="mt-2 px-4 text-center text-muted-foreground">{lead != null && <>Lead: <Delta value={lead} /></>}</p>
           {k.days.length > 0 && (
-            <table>
-              <thead><tr><th>Prep day</th><th>Status</th><th className="num">Us</th><th className="num">#{k.opponent}</th><th className="num">Margin</th></tr></thead>
-              <tbody>
+            <Table className={cn(EDGE, "mt-2")}>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead className={TH}>Prep day</TableHead>
+                  <TableHead className={cn(TH, "hidden sm:table-cell")}>Status</TableHead>
+                  <TableHead className={cn(TH, "text-right")}>Us</TableHead>
+                  <TableHead className={cn(TH, "text-right")}>#{k.opponent}</TableHead>
+                  <TableHead className={cn(TH, "text-right")}>Margin</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {k.days.map((d) => (
-                  <tr key={d.day}>
-                    <td>Day {d.name}</td>
-                    <td>{d.status ?? "–"}</td>
-                    <td className="num">{fmt(d.ours)}</td>
-                    <td className="num">{fmt(d.theirs)}</td>
-                    <td className="num"><Delta value={d.ours != null && d.theirs != null ? d.ours - d.theirs : null} /></td>
-                  </tr>
+                  <TableRow key={d.day} className="border-grid">
+                    <TableCell>
+                      Day {d.name}
+                      <span className="block text-[11px] text-muted-foreground sm:hidden">{d.status ?? "–"}</span>
+                    </TableCell>
+                    <TableCell className="hidden sm:table-cell">{d.status ?? "–"}</TableCell>
+                    <TableCell className={NUM}>{fmt(d.ours)}</TableCell>
+                    <TableCell className={NUM}>{fmt(d.theirs)}</TableCell>
+                    <TableCell className={NUM}><Delta value={d.ours != null && d.theirs != null ? d.ours - d.theirs : null} /></TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           )}
-        </section>
+        </Section>
       )}
 
-      <nav className="toolbar" aria-label="Prep phase">
-        {k.phases.map((p) => (
-          <Link key={p.phase} href={`/kvk?phase=${p.phase}`} className="chip" aria-pressed={p.phase === phase}>
-            {p.label}{p.phase !== "overall" && <span className="n">{p.final ? "final" : "live"}</span>}
-          </Link>
-        ))}
+      <nav aria-label="Prep phase" className="-mx-3 mb-3 flex gap-2 overflow-x-auto px-3 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
+        {k.phases.map((p) => {
+          const active = p.phase === phase;
+          return (
+            <Link
+              key={p.phase}
+              href={`/kvk?phase=${p.phase}`}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "inline-flex h-8 shrink-0 items-center gap-1 rounded-full border bg-well px-3 text-[13px] font-medium whitespace-nowrap",
+                active ? "border-info bg-info-soft text-info" : "hover:bg-muted",
+              )}
+            >
+              {p.label}
+              {p.phase !== "overall" && <span className={cn("font-mono text-xs", active ? "text-info/80" : "text-muted-foreground")}>{p.final ? "final" : "live"}</span>}
+            </Link>
+          );
+        })}
       </nav>
 
-      <div className="cols">
-        <section className="panel">
-          <h2>Player prep points · {phaseLabel}</h2>
-          <p className="sub panel-note">
-            {ourPlayers} of {players.length} players on this board are from #{KID}. Our tracked alliances are highlighted.
-          </p>
+      <Columns>
+        <Section
+          flush
+          className="self-start"
+          title={<>Player prep points · {phaseLabel}</>}
+          description={<>{ourPlayers} of {players.length} players on this board are from #{KID}. Our tracked alliances are highlighted.</>}
+        >
           <RankTable rows={players} players />
-        </section>
-        <section className="panel">
-          <h2>Alliance prep points · {phaseLabel}</h2>
+        </Section>
+        <Section flush className="self-start" title={<>Alliance prep points · {phaseLabel}</>}>
           <RankTable rows={alliances} players={false} />
-        </section>
-      </div>
+        </Section>
+      </Columns>
     </>
   );
 }

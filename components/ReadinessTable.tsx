@@ -1,39 +1,44 @@
 "use client";
 
-import Link from "next/link";
 import { useMemo, useState } from "react";
 import type { ReadinessRow } from "@/lib/readiness";
 import { fmt } from "@/lib/format";
-import { Avatar } from "./Avatar";
+import { cn } from "@/lib/utils";
+import { Avatar, MemberLink } from "./Avatar";
+import { EDGE, NUM, SortHead, STICKY } from "./table-kit";
+import { Input } from "./ui/input";
+import { Table, TableBody, TableCell, TableHeader, TableRow } from "./ui/table";
 
 type Key = "name" | "power" | "troopScore" | "vip" | "red" | "avgEnh" | "avgRefine" | "avgExcl" | "govGearScore" | "powerRank" | "killsRank";
 
-const COLS: { k: Key | null; label: string; title?: string; num?: boolean; asc?: boolean; cell: (r: ReadinessRow) => React.ReactNode }[] = [
+// `hide` keeps phones to Member / Power / Troops; the rest appear on wider screens.
+const COLS: { k: Key | null; label: string; title?: string; num?: boolean; asc?: boolean; hide?: string; cell: (r: ReadinessRow) => React.ReactNode }[] = [
   { k: "name", label: "Member", asc: true, cell: (r) => (
-      <Link href={`/member/${r.uid}`} className="member-link with-avatar">
-        <Avatar src={r.avatar} name={r.name} size={28} />
-        <span><div className="name">{r.name}</div><div className="gid">{r.rank != null ? `R${r.rank}` : ""}</div></span>
-      </Link>) },
+      <div className="max-w-36 sm:max-w-56">
+        <MemberLink uid={r.uid} name={r.name} avatar={r.avatar} size={28} sub={r.rank != null ? `R${r.rank}` : undefined} />
+      </div>) },
   { k: "power", label: "Power", num: true, cell: (r) => fmt(r.power) },
-  { k: "troopScore", label: "Troops", title: "Best troop tier (TG = Truegold level)", cell: (r) => <span className="rk">{r.troop}</span> },
-  { k: "vip", label: "VIP", num: true, cell: (r) => r.vip ?? "–" },
-  { k: null, label: "Defense heroes", title: "Arena defense lineup. Hover for level and exclusive gear.", cell: (r) => (
-      <div className="hero-strip">
+  { k: "troopScore", label: "Troops", title: "Best troop tier (TG = Truegold level)", cell: (r) => <span className="font-mono text-xs font-semibold">{r.troop}</span> },
+  { k: "vip", label: "VIP", num: true, hide: "hidden md:table-cell", cell: (r) => r.vip ?? "–" },
+  { k: null, label: "Defense heroes", title: "Arena defense lineup. Hover for level and exclusive gear.", hide: "hidden md:table-cell", cell: (r) => (
+      <div className="flex gap-1">
         {r.heroes.map((h) => (
-          <span key={h.name} className="hero-mini" title={`${h.name}: Lv ${h.level ?? "–"}, ${h.stars ?? 0}★, exclusive Lv ${h.excl ?? "–"}`}>
+          <span key={h.name} className="relative inline-flex" title={`${h.name}: Lv ${h.level ?? "–"}, ${h.stars ?? 0}★, exclusive Lv ${h.excl ?? "–"}`}>
             <Avatar src={h.icon} name={h.name} size={24} />
-            {h.excl ? <span className="hero-excl">{h.excl}</span> : null}
+            {h.excl ? (
+              <span className="absolute -right-1 -bottom-1 rounded-sm border bg-card px-0.5 font-mono text-[9px] leading-tight font-semibold">{h.excl}</span>
+            ) : null}
           </span>
         ))}
       </div>) },
-  { k: "red", label: "Red gear", title: "Hero gear pieces at Red quality (out of 20)", num: true, cell: (r) => `${r.red}/${r.pieces}` },
-  { k: "avgEnh", label: "Avg +", title: "Average hero gear enhancement", num: true, cell: (r) => (r.avgEnh != null ? `+${r.avgEnh.toFixed(0)}` : "–") },
-  { k: "avgRefine", label: "Mastery", title: "Average mastery forging level", num: true, cell: (r) => r.avgRefine?.toFixed(1) ?? "–" },
-  { k: "avgExcl", label: "Excl", title: "Average exclusive gear level", num: true, cell: (r) => r.avgExcl?.toFixed(1) ?? "–" },
-  { k: "govGearScore", label: "Gov gear", title: "Governor gear score (hidden if the player hides it)", num: true,
-    cell: (r) => (r.govGearHidden ? <span className="zero">hidden</span> : fmt(r.govGearScore)) },
-  { k: "powerRank", label: "Power #", title: "Kingdom rank by personal power", num: true, asc: true, cell: (r) => (r.powerRank ? `#${r.powerRank}` : "–") },
-  { k: "killsRank", label: "Kills #", title: "Kingdom rank by kills", num: true, asc: true, cell: (r) => (r.killsRank ? `#${r.killsRank}` : "–") },
+  { k: "red", label: "Red gear", title: "Hero gear pieces at Red quality (out of 20)", num: true, hide: "hidden md:table-cell", cell: (r) => `${r.red}/${r.pieces}` },
+  { k: "avgEnh", label: "Avg +", title: "Average hero gear enhancement", num: true, hide: "hidden md:table-cell", cell: (r) => (r.avgEnh != null ? `+${r.avgEnh.toFixed(0)}` : "–") },
+  { k: "avgRefine", label: "Mastery", title: "Average mastery forging level", num: true, hide: "hidden lg:table-cell", cell: (r) => r.avgRefine?.toFixed(1) ?? "–" },
+  { k: "avgExcl", label: "Excl", title: "Average exclusive gear level", num: true, hide: "hidden lg:table-cell", cell: (r) => r.avgExcl?.toFixed(1) ?? "–" },
+  { k: "govGearScore", label: "Gov gear", title: "Governor gear score (hidden if the player hides it)", num: true, hide: "hidden lg:table-cell",
+    cell: (r) => (r.govGearHidden ? <span className="text-muted-foreground">hidden</span> : fmt(r.govGearScore)) },
+  { k: "powerRank", label: "Power #", title: "Kingdom rank by personal power", num: true, asc: true, hide: "hidden lg:table-cell", cell: (r) => (r.powerRank ? `#${r.powerRank}` : "–") },
+  { k: "killsRank", label: "Kills #", title: "Kingdom rank by kills", num: true, asc: true, hide: "hidden lg:table-cell", cell: (r) => (r.killsRank ? `#${r.killsRank}` : "–") },
 ];
 
 export function ReadinessTable({ rows }: { rows: ReadinessRow[] }) {
@@ -53,30 +58,34 @@ export function ReadinessTable({ rows }: { rows: ReadinessRow[] }) {
 
   return (
     <>
-      <div className="toolbar">
-        <input type="search" placeholder="Search member or hero" aria-label="Search member or hero"
-          value={query} onChange={(e) => setQuery(e.target.value)} style={{ marginLeft: 0 }} />
+      <div className="mb-3 px-(--card-spacing)">
+        <Input type="search" placeholder="Search member or hero" aria-label="Search member or hero"
+          className="h-9 bg-well sm:max-w-64" value={query} onChange={(e) => setQuery(e.target.value)} />
       </div>
-      <div className="tablewrap">
-        <table>
-          <thead>
-            <tr>
-              {COLS.map((c) => (
-                <th key={c.label} title={c.title} className={`${c.num ? "num " : ""}${c.k ? "sortable" : ""}`}
-                  onClick={c.k ? () => setSort((s) => (s.key === c.k ? { key: c.k, dir: (-s.dir) as 1 | -1 } : { key: c.k!, dir: c.asc ? 1 : -1 })) : undefined}
-                  aria-sort={c.k === sort.key ? (sort.dir > 0 ? "ascending" : "descending") : undefined}>
-                  {c.label}<span className="arrow">{c.k === sort.key ? (sort.dir > 0 ? "↑" : "↓") : ""}</span>
-                </th>
+      <Table className={EDGE}>
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
+            {COLS.map((c, i) => (
+              <SortHead key={c.label} label={c.label} title={c.title} num={c.num} active={c.k === sort.key} dir={sort.dir}
+                className={cn(c.hide, i === 0 && STICKY)}
+                onSort={c.k ? () => setSort((s) => (s.key === c.k ? { key: c.k, dir: (-s.dir) as 1 | -1 } : { key: c.k!, dir: c.asc ? 1 : -1 })) : undefined} />
+            ))}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {sorted.length ? sorted.map((r) => (
+            <TableRow key={r.uid} className="group/row hover:bg-well">
+              {COLS.map((c, i) => (
+                <TableCell key={c.label} className={cn(c.num && NUM, c.hide, i === 0 && STICKY)}>{c.cell(r)}</TableCell>
               ))}
-            </tr>
-          </thead>
-          <tbody>
-            {sorted.length ? sorted.map((r) => (
-              <tr key={r.uid}>{COLS.map((c) => <td key={c.label} className={c.num ? "num" : ""}>{c.cell(r)}</td>)}</tr>
-            )) : <tr><td colSpan={COLS.length} className="empty">No members match.</td></tr>}
-          </tbody>
-        </table>
-      </div>
+            </TableRow>
+          )) : (
+            <TableRow className="hover:bg-transparent">
+              <TableCell colSpan={COLS.length} className="py-6 text-center text-muted-foreground">No members match.</TableCell>
+            </TableRow>
+          )}
+        </TableBody>
+      </Table>
     </>
   );
 }

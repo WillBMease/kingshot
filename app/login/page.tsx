@@ -1,6 +1,9 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { safeNext } from "@/lib/auth";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { login } from "./actions";
 
 export const metadata: Metadata = { title: "Sign in" };
@@ -16,14 +19,21 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
 async function Form({ searchParams }: { searchParams: PageProps<"/login">["searchParams"] }) {
   const sp = await searchParams;
   return (
-    <form action={login} className="panel login">
-      <h1 style={{ fontSize: 22 }}>Kingdom #2567 tracker</h1>
-      <p className="sub">Alliance officers only. Ask an R4/R5 for the password.</p>
-      <input type="hidden" name="next" value={safeNext(sp.next)} />
-      <label htmlFor="pw" className="sub" style={{ fontSize: 13 }}>Password</label>
-      <input id="pw" type="password" name="password" autoComplete="current-password" required autoFocus />
-      {sp.error && <p className="error-text" role="alert">That password didn&apos;t match.</p>}
-      <button className="button" type="submit">Sign in</button>
-    </form>
+    <Card className="mx-auto mt-[8vh] w-full max-w-[360px] sm:mt-[12vh]">
+      <form action={login}>
+        <CardHeader className="mb-4">
+          <h1 className="font-display text-[22px] leading-tight tracking-wide">Kingdom #2567 tracker</h1>
+          <CardDescription className="text-[13px]">Alliance officers only. Ask an R4/R5 for the password.</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-2">
+          <input type="hidden" name="next" value={safeNext(sp.next)} />
+          <label htmlFor="pw" className="text-[13px] text-muted-foreground">Password</label>
+          <Input id="pw" type="password" name="password" autoComplete="current-password" required autoFocus
+            aria-invalid={sp.error ? true : undefined} className="h-10 bg-well" />
+          {sp.error && <p className="text-[13px] text-bad" role="alert">That password didn&apos;t match.</p>}
+          <Button type="submit" size="lg" className="mt-2 h-10 w-full font-semibold">Sign in</Button>
+        </CardContent>
+      </form>
+    </Card>
   );
 }
