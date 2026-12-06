@@ -116,6 +116,7 @@ async function Dashboard({ params }: { params: PageProps<"/[tag]">["params"] }) 
       <Columns>
         <Section title="Alliance power">
           <TrendChart
+            hourly={d.hourly.filter((h) => h.power != null).map((h) => ({ date: h.at, value: h.power!, note: h.count != null ? `${h.count} members` : undefined }))}
             label="Alliance power by day"
             emptyText="The trend line appears after the second daily snapshot."
             points={d.series.filter((s) => s.power != null).map((s) => ({

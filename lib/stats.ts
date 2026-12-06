@@ -2,7 +2,7 @@
 import { db, type BoardRow, type MemberRow, type OutsideRow, type SnapshotRow, type WatchSnapshotRow } from "./db.ts";
 import { ALLIANCES, findAlliance, HOME, KID, NO_ALLIANCE, TRACKED_AIDS } from "./config.ts";
 import { dayKey } from "./days.ts";
-import { avatarSrc, fmt } from "./format.ts";
+import { avatarSrc, fmt, idleText } from "./format.ts";
 
 const DAY = 86_400_000;
 const t = (iso: string) => new Date(iso).getTime();
@@ -31,6 +31,8 @@ export type MemberStat = {
   returning: boolean; // they had been in this alliance before
   aka: string[]; // other names they've used since tracking began, most recent first
   renamedFrom: string | null; // previous name, if they changed it since the 7-day baseline
+  idleHours: number | null; // hours since their power last changed in the hourly rosters (null = too little data)
+  idleAtLeast: boolean; // no change seen at all: idleHours is how long we've watched, a lower bound
   spark: [string, number | null][]; // daily power over the last 90 tracked days (null = not in alliance)
   growthPct: number | null; // % change from their first to last point in `spark`
   growthDays: number; // days between those two points
@@ -48,6 +50,7 @@ export type BoardStat = {
   d7: number | null; rankWas: number | null; ours: boolean; tracked: boolean;
 };
 export type SeriesPoint = { date: string; power: number | null; count: number | null };
+export type HourPoint = { at: string; power: number | null; count: number | null };
 
 export type BreakdownRow = {
   key: string; label: string; count: number; power: number; share: number;
@@ -72,6 +75,7 @@ export type Dashboard = {
   tag: string; aid: number | null; kid: number; name: string | null;
   abbr: string | null; // in-game tag in the latest snapshot (can differ from `tag`, our permanent name)
   aliases: AllianceAlias[]; // every tag/name combination seen, oldest first
+  hourly: HourPoint[]; // alliance power at every snapshot in the last 48 hours
   takenAt: string; firstAt: string; historyDays: number; ageHours: number;
   base7: string; base30: string;
   power: number | null; power7: number | null; count: number | null; powerRank: number | null;
@@ -294,6 +298,18 @@ function insights(d: Omit<Dashboard, "insights" | "breakdowns">, b: Breakdowns):
     });
   }
 
+  const known = ms.filter((m) => m.idleHours != null);
+  if (known.length >= ms.length / 2) {
+    const active = known.filter((m) => m.idleHours! < 24).length;
+    const quiet = known.filter((m) => m.idleHours! >= 24).sort((a, b) => b.idleHours! - a.idleHours!);
+    out.push({
+      tone: active / known.length >= 0.8 ? "good" : active / known.length >= 0.6 ? "info" : "warn",
+      title: `${active} of ${known.length} members grew in the last 24 hours`,
+      detail: "From the hourly rosters: any change in power counts (training, building, research).",
+      members: quiet.length ? names(quiet.slice(0, 6), (m) => `${m.idleAtLeast ? "no change in " : ""}${idleText(m.idleHours!)}`) : undefined,
+    });
+  }
+
   const flat = ms.filter((m) => (m.flatDays ?? 0) >= 3).sort((a, b) => (b.flatDays ?? 0) - (a.flatDays ?? 0));
   if (flat.length)
     out.push({ tone: flat.some((m) => (m.flatDays ?? 0) >= 7) ? "bad" : "warn",
@@ -369,7 +385,26 @@ type Source = {
   snaps: SnapshotRow[]; // last of each tracking day, oldest first
   members: (ids: number[]) => Promise<Map<number, Map<number, MemberRow>>>;
   isHere: (p: Presence) => boolean;
+  /** Alliance totals at every snapshot (hourly included) since `since`, oldest first. */
+  totals: (since: string) => Promise<HourPoint[]>;
+  /** Every snapshot (hourly included) of this alliance since `since`: uid, time, power. */
+  hourly: (since: string) => Promise<{ uid: number; taken_at: string; power: number | null }[]>;
 };
+
+const ACTIVITY_DAYS = 7;
+
+/** Last time each member's power changed between consecutive hourly snapshots, and the window watched. */
+async function activity(src: Source, latestAt: string): Promise<{ from: string | null; changed: Map<number, string> }> {
+  const rows = await src.hourly(new Date(t(latestAt) - ACTIVITY_DAYS * DAY).toISOString());
+  const changed = new Map<number, string>(), last = new Map<number, number | null>();
+  let from: string | null = null;
+  for (const r of rows.sort((a, b) => t(a.taken_at) - t(b.taken_at))) {
+    from ??= r.taken_at;
+    if (last.has(r.uid) && last.get(r.uid) !== r.power) changed.set(r.uid, r.taken_at);
+    last.set(r.uid, r.power);
+  }
+  return { from, changed };
+}
 
 export async function getDashboard(tag: string): Promise<Dashboard | null> {
   const a = findAlliance(tag);
@@ -377,6 +412,12 @@ export async function getDashboard(tag: string): Promise<Dashboard | null> {
   return buildDashboard({
     key: a.tag, aid: a.aid, snaps: await dailySnapshots(a.tag), members: membersBySnapshot,
     isHere: (p) => p.tag === a.tag,
+    totals: async (since) => (await (await db()).query<HourPoint>(
+      "SELECT taken_at AS at, alliance_power AS power, member_count AS count FROM roster.snapshots WHERE tag = $1 AND taken_at >= $2 ORDER BY taken_at",
+      [a.tag, since])).rows,
+    hourly: async (since) => (await (await db()).query<{ uid: number; taken_at: string; power: number | null }>(
+      `SELECT m.uid, s.taken_at, m.power FROM roster.member_snapshots m JOIN roster.snapshots s ON s.id = m.snapshot_id
+       WHERE s.tag = $1 AND s.taken_at >= $2`, [a.tag, since])).rows,
   });
 }
 
@@ -391,7 +432,15 @@ export async function getWatchDashboard(aid: number): Promise<Dashboard | null> 
     alliance_power: w.power, member_count: w.member_count, power_rank: w.power_rank, leader_name: w.leader_name,
     members_fresh: null, members_pending: null,
   }));
-  return buildDashboard({ key, aid, snaps, members: watchMembersBySnapshot, isHere: (p) => !p.tag && p.aid === aid });
+  return buildDashboard({
+    key, aid, snaps, members: watchMembersBySnapshot, isHere: (p) => !p.tag && p.aid === aid,
+    totals: async (since) => (await (await db()).query<HourPoint>(
+      "SELECT taken_at AS at, power, member_count AS count FROM roster.watch_snapshots WHERE aid = $1 AND taken_at >= $2 ORDER BY taken_at",
+      [aid, since])).rows,
+    hourly: async (since) => (await (await db()).query<{ uid: number; taken_at: string; power: number | null }>(
+      `SELECT m.uid, s.taken_at, m.power FROM roster.watch_members m JOIN roster.watch_snapshots s ON s.id = m.snapshot_id
+       WHERE s.aid = $1 AND s.taken_at >= $2`, [aid, since])).rows,
+  });
 }
 
 async function watchMembersBySnapshot(ids: number[]): Promise<Map<number, Map<number, MemberRow>>> {
@@ -419,7 +468,13 @@ async function buildDashboard(src: Source): Promise<Dashboard | null> {
   const cur = mem.get(latest.id) ?? new Map<number, MemberRow>();
   // Whereabouts across every roster we keep and the away lookups, so a member's numbers carry on
   // when they switch alliance or leave and come back.
-  const P = await presence([...new Set([...mem.values()].flatMap((m) => [...m.keys()]))]);
+  const [P, act, hourly] = await Promise.all([
+    presence([...new Set([...mem.values()].flatMap((m) => [...m.keys()]))]),
+    activity(src, latest.taken_at),
+    src.totals(new Date(now - 2 * DAY).toISOString()),
+  ]);
+  // Activity needs a few hours of hourly rosters before "no change" means anything.
+  const watchedHours = act.from ? (now - t(act.from)) / 3_600_000 : 0;
   const at = (uid: number, d: string) => P.by.get(uid)?.get(d);
   const firstDay = day(first.taken_at), latestDay = day(latest.taken_at), day7 = day(b7.taken_at);
   const days = [...new Set(snaps.map((s) => day(s.taken_at)))];
@@ -473,6 +528,11 @@ async function buildDashboard(src: Source): Promise<Dashboard | null> {
       returning,
       aka,
       renamedFrom: prevRun?.name ?? null,
+      ...(() => {
+        const c = act.changed.get(m.uid);
+        if (c) return { idleHours: (now - t(c)) / 3_600_000, idleAtLeast: false };
+        return watchedHours >= 6 ? { idleHours: watchedHours, idleAtLeast: true } : { idleHours: null, idleAtLeast: false };
+      })(),
       ...growth(history.slice(-90)),
     };
   });
@@ -532,7 +592,7 @@ async function buildDashboard(src: Source): Promise<Dashboard | null> {
   }
 
   const base: Omit<Dashboard, "insights" | "breakdowns"> = {
-    tag: latest.tag, aid: latest.aid, kid: latest.kid, name: latest.alliance_name, abbr: latest.abbr, aliases,
+    tag: latest.tag, aid: latest.aid, kid: latest.kid, name: latest.alliance_name, abbr: latest.abbr, aliases, hourly,
     takenAt: latest.taken_at, firstAt: first.taken_at, ageHours: (Date.now() - now) / 3_600_000,
     historyDays: Math.floor((now - t(first.taken_at)) / DAY),
     base7: day(b7.taken_at), base30: day(b30.taken_at),

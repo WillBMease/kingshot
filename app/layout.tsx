@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Cinzel, Inter, JetBrains_Mono } from "next/font/google";
 import { Suspense } from "react";
+import Link from "next/link";
+import { Search } from "lucide-react";
 import { ALLIANCES, HOME, KID } from "@/lib/config";
 import { SiteNav } from "@/components/SiteNav";
 import { SiteNavView } from "@/components/SiteNavView";
@@ -37,9 +39,15 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               <Suspense fallback={<SiteNavView tags={tags} kid={KID} path="" />}>
                 <SiteNav tags={tags} kid={KID} />
               </Suspense>
-              <Suspense fallback={null}>
-                <Freshness />
-              </Suspense>
+              <div className="flex flex-none items-center gap-1">
+                <Link href="/search" aria-label="Find a player" title="Find a player"
+                  className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
+                  <Search className="size-4" />
+                </Link>
+                <Suspense fallback={null}>
+                  <Freshness />
+                </Suspense>
+              </div>
             </div>
           </header>
           <main className="mx-auto max-w-[1240px] px-3 pt-4 pb-16 sm:px-5 sm:pt-6">{children}</main>

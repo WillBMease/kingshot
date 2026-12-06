@@ -7,7 +7,7 @@
 // hourly detail older than KEEP_HOURLY_DAYS down to the last snapshot of each tracking day.
 import type pg from "pg";
 import { closeDb, db } from "../lib/db.ts";
-import { int, mergeMembers, store, type BoardRowIn } from "../lib/collect.ts";
+import { backfillChanges, int, mergeMembers, recordChanges, store, type BoardRowIn } from "../lib/collect.ts";
 import { ALLIANCES, KID, TRACKED_AIDS, WATCH_TOP } from "../lib/config.ts";
 import { dayKey } from "../lib/days.ts";
 import { writeLastRun } from "../lib/lastRun.ts";
@@ -39,6 +39,7 @@ async function storeWatched(pool: pg.Pool, aid: number, a: ApiAlliance, takenAt:
       [id, members.map((m) => m.uid), members.map((m) => int(m.governor_id)), members.map((m) => m.nick_name ?? null),
         members.map((m) => int(m.power)), members.map((m) => int(m.town_center_level)), members.map((m) => int(m.kills)),
         members.map((m) => int(m.alliance_rank)), members.map((m) => m.avatar_url ?? null)]);
+    await recordChanges(client, "watch", aid, id);
     await client.query("COMMIT");
     return members.length;
   } catch (err) {
@@ -93,6 +94,10 @@ async function run(): Promise<{ ok: boolean; message: string }> {
   const takenAt = now.toISOString();
   const results: string[] = [];
   let failed = 0;
+  if (pool) { // first run after roster_changes was added: fill it from the stored history
+    const filled = await backfillChanges(pool);
+    if (filled) results.push(`backfilled ${filled} roster changes`);
+  }
 
   for (const t of ALLIANCES) {
     try {

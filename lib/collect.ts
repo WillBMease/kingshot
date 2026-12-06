@@ -105,6 +105,7 @@ export async function store(pool: pg.Pool, t: TrackedAlliance, alliance: ApiAlli
       [sid, boardRows.map((r) => r.rank), boardRows.map((r) => r.aid), boardRows.map((r) => r.abbr ?? null),
         boardRows.map((r) => r.name ?? null), boardRows.map((r) => int(r.score))]);
 
+    await recordChanges(client, "ours", t.aid, sid);
     await client.query("COMMIT");
     return sid;
   } catch (err) {
@@ -116,3 +117,45 @@ export async function store(pool: pg.Pool, t: TrackedAlliance, alliance: ApiAlli
 }
 
 
+
+/** Only compare with a previous roster this recent; older gaps would show stale joins/leaves. */
+const MAX_GAP_MS = 36 * 3_600_000;
+
+/**
+ * Record joins and leaves between an alliance's newest roster snapshot and the one before it.
+ * `table` picks ours (roster.snapshots/member_snapshots) or another top alliance (roster.watch_*).
+ */
+export async function recordChanges(q: pg.Pool | pg.PoolClient, table: "ours" | "watch", aid: number, sid: number): Promise<number> {
+  const [snaps, members] = table === "ours"
+    ? ["roster.snapshots", "roster.member_snapshots"] : ["roster.watch_snapshots", "roster.watch_members"];
+  const { rows: [cur] } = await q.query<{ taken_at: string; abbr: string | null }>(
+    `SELECT taken_at, abbr FROM ${snaps} WHERE id = $1`, [sid]);
+  if (!cur) return 0;
+  const { rows: [prev] } = await q.query<{ id: number; taken_at: string; abbr: string | null }>(
+    `SELECT id, taken_at, abbr FROM ${snaps} WHERE aid = $1 AND taken_at < $2 ORDER BY taken_at DESC LIMIT 1`, [aid, cur.taken_at]);
+  if (!prev || Date.parse(cur.taken_at) - Date.parse(prev.taken_at) > MAX_GAP_MS) return 0;
+  const { rowCount } = await q.query(
+    `WITH a AS (SELECT uid, nick_name, power FROM ${members} WHERE snapshot_id = $1),
+          b AS (SELECT uid, nick_name, power FROM ${members} WHERE snapshot_id = $2)
+     INSERT INTO roster.roster_changes (at, prev_at, aid, abbr, uid, kind, nick_name, power)
+     SELECT $3::timestamptz, $4::timestamptz, $5::bigint, $6::text, b.uid, 'join', b.nick_name, b.power
+       FROM b WHERE b.uid NOT IN (SELECT uid FROM a)
+     UNION ALL
+     SELECT $3::timestamptz, $4::timestamptz, $5::bigint, $7::text, a.uid, 'leave', a.nick_name, a.power
+       FROM a WHERE a.uid NOT IN (SELECT uid FROM b)
+     ON CONFLICT DO NOTHING`,
+    [prev.id, sid, cur.taken_at, prev.taken_at, aid, cur.abbr, prev.abbr ?? cur.abbr]);
+  return rowCount ?? 0;
+}
+
+/** One-time fill of roster_changes from the snapshots already stored (runs while the table is empty). */
+export async function backfillChanges(pool: pg.Pool): Promise<number> {
+  const { rows: [{ n }] } = await pool.query<{ n: number }>("SELECT count(*)::int AS n FROM roster.roster_changes");
+  if (n) return 0;
+  let total = 0;
+  for (const [table, snaps] of [["ours", "roster.snapshots"], ["watch", "roster.watch_snapshots"]] as const) {
+    const { rows } = await pool.query<{ id: number; aid: number }>(`SELECT id, aid FROM ${snaps} WHERE aid IS NOT NULL ORDER BY taken_at`);
+    for (const r of rows) total += await recordChanges(pool, table, Number(r.aid), r.id);
+  }
+  return total;
+}

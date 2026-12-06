@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { Download } from "lucide-react";
 import type { MemberStat } from "@/lib/stats";
 import { NO_ALLIANCE } from "@/lib/config";
-import { fmt, pct } from "@/lib/format";
+import { fmt, idleText, pct } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { MemberLink } from "./Avatar";
 import { Delta, RankMove } from "./Delta";
@@ -17,7 +17,7 @@ import { Table, TableBody, TableCell, TableHeader, TableRow } from "./ui/table";
 import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group";
 import { ShowMore } from "./ShowMore";
 
-type SortKey = "name" | "rank" | "tc" | "power" | "growthPct" | "d1" | "d7" | "pct7" | "d30" | "k7" | "flatDays";
+type SortKey = "name" | "rank" | "tc" | "power" | "growthPct" | "d1" | "d7" | "pct7" | "d30" | "k7" | "flatDays" | "idleHours";
 type Tone = "info" | "bad" | "warn" | "good";
 
 function statusText(m: MemberStat): { tone: Tone; text: string } | null {
@@ -80,6 +80,12 @@ const COLS: Col[] = [
   { k: "pct7", label: "7d %", num: true, hide: MD, cell: (m) => <Delta value={m.pct7} format={pct} /> },
   { k: "d30", label: "30d", num: true, hide: LG, cell: (m) => <Delta value={m.d30} /> },
   { k: "k7", label: "Kills 7d", num: true, hide: LG, cell: (m) => <Delta value={m.k7} /> },
+  { k: "idleHours", label: "Last grew", num: true, hide: "hidden sm:table-cell",
+    title: "Time since their power last changed, from the hourly rosters. Any change counts: training, building, research.",
+    cell: (m) => m.idleHours == null ? <span className="text-muted-foreground">–</span> : (
+      <span className={cn(m.idleHours >= 72 ? "text-bad" : m.idleHours >= 24 ? "text-warn" : "text-muted-foreground")}>
+        {m.idleAtLeast ? ">" : ""}{idleText(m.idleHours)}{m.idleAtLeast ? "" : " ago"}
+      </span>) },
   { k: "flatDays", label: "Status", hide: "hidden sm:table-cell", cell: (m) => {
       const s = statusText(m);
       return s && <Badge variant={s.tone}>{s.text}</Badge>;
@@ -90,12 +96,13 @@ const FILTERS: { id: string; label: string; fn: (m: MemberStat) => boolean }[] =
   { id: "all", label: "All", fn: () => true },
   { id: "flat", label: "Flat 3d+", fn: (m) => (m.flatDays ?? 0) >= 3 },
   { id: "growing", label: "Growing", fn: (m) => (m.d7 ?? 0) > 0 },
+  { id: "idle", label: "Idle 24h+", fn: (m) => (m.idleHours ?? 0) >= 24 },
   { id: "new", label: "Joined this week", fn: (m) => m.isNew },
   { id: "r4", label: "R4–R5", fn: (m) => (m.rank ?? 0) >= 4 },
 ];
 
 function toCsv(rows: MemberStat[]): string {
-  const head = ["name", "governor_id", "rank", "tc", "power", "tracked_growth_pct", "tracked_days", "power_1d", "power_7d", "pct_7d", "power_30d", "kills_7d", "flat_days", "status", "other_names"];
+  const head = ["name", "governor_id", "rank", "tc", "power", "tracked_growth_pct", "tracked_days", "power_1d", "power_7d", "pct_7d", "power_30d", "kills_7d", "flat_days", "hours_since_growth", "status", "other_names"];
   const cell = (v: unknown) => {
     const s = v == null ? "" : String(v);
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
@@ -103,7 +110,7 @@ function toCsv(rows: MemberStat[]): string {
   const lines = rows.map((m) => [
     m.name, m.gid, m.rank != null ? `R${m.rank}` : "", m.tc, m.power,
     m.growthPct != null ? m.growthPct.toFixed(2) : "", m.growthDays || "", m.d1, m.d7,
-    m.pct7 != null ? m.pct7.toFixed(2) : "", m.d30, m.k7, m.flatDays, statusText(m)?.text.slice(2) ?? "", m.aka.join(" / "),
+    m.pct7 != null ? m.pct7.toFixed(2) : "", m.d30, m.k7, m.flatDays, m.idleHours != null ? `${m.idleAtLeast ? ">" : ""}${Math.floor(m.idleHours)}` : "", statusText(m)?.text.slice(2) ?? "", m.aka.join(" / "),
   ].map(cell).join(","));
   return [head.join(","), ...lines].join("\n");
 }

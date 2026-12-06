@@ -94,6 +94,21 @@ CREATE TABLE IF NOT EXISTS roster.watch_members (
   PRIMARY KEY (snapshot_id, uid)
 );
 CREATE INDEX IF NOT EXISTS watch_members_uid ON roster.watch_members (uid);
+-- Joins and leaves, found by comparing each new roster (ours or another top alliance) with that
+-- alliance's previous one. A leave from one alliance and a join to another close together is a move.
+CREATE TABLE IF NOT EXISTS roster.roster_changes (
+  at timestamptz NOT NULL,            -- the snapshot that first showed the change
+  prev_at timestamptz NOT NULL,       -- the snapshot before it (the change happened in between)
+  aid bigint NOT NULL,
+  abbr text,                          -- the alliance's in-game tag then
+  uid bigint NOT NULL,
+  kind text NOT NULL,                 -- 'join' | 'leave'
+  nick_name text,
+  power bigint,
+  PRIMARY KEY (aid, uid, at, kind)
+);
+CREATE INDEX IF NOT EXISTS roster_changes_at ON roster.roster_changes (at);
+CREATE INDEX IF NOT EXISTS roster_changes_uid ON roster.roster_changes (uid);
 -- Full profiles. Heroes and governor gear rarely change day to day, so each distinct version is
 -- stored once in profile_blobs and member_profiles points at it by hash.
 CREATE TABLE IF NOT EXISTS roster.profile_blobs (
@@ -317,16 +332,17 @@ export type BoardRow = {
 };
 
 // One pool per process; kept on globalThis so dev-mode reloads don't open new pools.
-const g = globalThis as typeof globalThis & { __rosterPool?: pg.Pool; __rosterReady?: Promise<void> };
+const g = globalThis as typeof globalThis & { __rosterPool?: pg.Pool; __rosterReady?: Promise<void>; __rosterSchema?: string };
 
 export function getPool(): pg.Pool {
   g.__rosterPool ??= new pg.Pool({ connectionString: DATABASE_URL, max: 5, connectionTimeoutMillis: 5000 });
   return g.__rosterPool;
 }
 
-/** Pool with the schema created (once per process). */
+/** Pool with the schema created (once per process, and again in dev when SCHEMA itself changes). */
 export async function db(): Promise<pg.Pool> {
   const pool = getPool();
+  if (g.__rosterSchema !== SCHEMA) { g.__rosterSchema = SCHEMA; g.__rosterReady = undefined; }
   g.__rosterReady ??= pool.query(SCHEMA).then(() => undefined, (err) => {
     g.__rosterReady = undefined; // retry next time, e.g. if Postgres wasn't up yet
     throw err;

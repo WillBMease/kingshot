@@ -18,6 +18,8 @@ Live site: https://kingshot-two.vercel.app (Vercel). Data: Neon Postgres. Collec
   - breakdowns by alliance rank, Town Center level and power band;
   - combat readiness from full profiles (troop tier, VIP, defense heroes, gear, mastery, governor gear,
     kingdom leaderboard ranks), the kingdom alliance board and recent departures.
+  Members show "Last grew": hours since their power last changed in the hourly rosters (any change
+  counts), with an "Idle 24h+" filter; the alliance power chart has a 48-hour view.
 - **`/[tag]/participation`**: one row per member with 7-day growth, days without growth, placements on
   the latest kingdom event boards, KvK prep points per day and flags. Filters, sorting and CSV export.
   Event and KvK boards only publish the top 100, so a blank cell means "below the board's last place",
@@ -28,6 +30,13 @@ Live site: https://kingshot-two.vercel.app (Vercel). Data: Neon Postgres. Collec
   hero/gear upgrades since tracking started.
 - **`/kingdom`**: the top 30 alliances with power, 1d/7d growth, share of the top 30, the gap to IXO
   and a trend line each (from the board stored with every snapshot).
+- **`/kingdom/[aid]`**: one of the other top 15 alliances (hourly basic roster): power trend, members,
+  who joined and left.
+- **`/moves`**: who joined, left or switched alliances among IXO, FLO and the top 15, with each alliance's
+  net flow over 14 days. Built from `roster.roster_changes`, which every roster refresh fills by comparing
+  with that alliance's previous roster.
+- **`/search`** (magnifier in the top bar): find any player we've seen by current or old name, governor ID
+  or player ID.
 - **`/calendar`**: the in-game event calendar as a day-by-day timeline (game days, UTC), what's running
   now, what starts next and what recently ended.
 - **`/events`**: Officer Project, Armament Competition, All Out and Strongest Governor boards with each

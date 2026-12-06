@@ -24,3 +24,6 @@ export function avatarSrc(url: string | null | undefined): string | null {
   if (/^https?:\/\//.test(url)) return url;
   return url.startsWith("/") ? `https://mightpulse.com${url}` : null;
 }
+
+/** "5h", "3d" for a number of hours (activity ages). */
+export const idleText = (h: number) => (h < 1 ? "<1h" : h < 48 ? `${Math.floor(h)}h` : `${Math.floor(h / 24)}d`);
