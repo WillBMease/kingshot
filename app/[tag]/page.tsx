@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { findAlliance } from "@/lib/config";
+import { findAlliance, NO_ALLIANCE } from "@/lib/config";
 import { getAllianceSummaries, getDashboard } from "@/lib/stats";
 import { readLastRun } from "@/lib/lastRun";
 import { fmt, when } from "@/lib/format";
@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { Columns, Empty, Note, PageHeader, Placeholder, Problem, Section, Stat, StatGrid, Tag } from "@/components/kit";
 import { Delta, RankMove } from "@/components/Delta";
 import { TrendChart } from "@/components/TrendChart";
+import { GrowthDistribution } from "@/components/charts";
 import { MembersTable } from "@/components/MembersTable";
 import { MemberLink } from "@/components/Avatar";
 import { AllianceSwitcher } from "@/components/AllianceSwitcher";
@@ -104,15 +105,20 @@ async function Dashboard({ params }: { params: PageProps<"/[tag]">["params"] }) 
         <Insights items={[...d.insights, ...(readiness ? readinessInsights(readiness) : [])]} />
       </Section>
 
-      <Section title="Alliance power">
-        <TrendChart
-          label="Alliance power by day"
-          emptyText="The trend line appears after the second daily snapshot."
-          points={d.series.filter((s) => s.power != null).map((s) => ({
-            date: s.date, value: s.power!, note: `${s.count} members`,
-          }))}
-        />
-      </Section>
+      <Columns>
+        <Section title="Alliance power">
+          <TrendChart
+            label="Alliance power by day"
+            emptyText="The trend line appears after the second daily snapshot."
+            points={d.series.filter((s) => s.power != null).map((s) => ({
+              date: s.date, value: s.power!, note: `${s.count} members`,
+            }))}
+          />
+        </Section>
+        <Section title="Growth spread" description={d.historyDays < 7 ? <>Members by % power gained since {d.base7} (less than a week tracked).</> : "Members by % power gained over the last 7 days."}>
+          <GrowthDistribution pct7={d.members.map((m) => m.pct7)} since={d.base7} />
+        </Section>
+      </Columns>
 
       <Section title="Members" flush>
         <MembersTable members={d.members} fileStem={`${d.tag}-${d.series[d.series.length - 1].date}`} />
@@ -184,7 +190,12 @@ async function Dashboard({ params }: { params: PageProps<"/[tag]">["params"] }) 
                       <TableCell>
                         {m.nowIn
                           ? <Badge variant="info" asChild><Link href={`/${m.nowIn}`}>→ {m.nowIn}</Link></Badge>
-                          : <span className="text-muted-foreground">–</span>}
+                          : m.nowOutside
+                            ? <span className="flex flex-col items-start gap-0.5">
+                                <Badge variant="muted">{m.nowOutside === NO_ALLIANCE ? "No alliance" : `→ ${m.nowOutside}`}</Badge>
+                                {m.powerNow != null && <span className="font-mono text-xs text-muted-foreground">{fmt(m.powerNow)} now</span>}
+                              </span>
+                            : <span className="text-muted-foreground">–</span>}
                       </TableCell>
                     </TableRow>
                   ))}

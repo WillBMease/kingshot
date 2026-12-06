@@ -2,8 +2,8 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-/* Dark mode follows the device setting. */
-@custom-variant dark (@media (prefers-color-scheme: dark));
+/* The app is dark-only: `dark:` utilities always apply (<html class="dark">). */
+@custom-variant dark (&:is(.dark *));
 
 /*
  * Design tokens. shadcn's standard names (background, card, primary, muted, border…) plus the app's own:
@@ -60,6 +60,11 @@
   --color-series: var(--series);
   --color-grid: var(--grid);
   --color-well: var(--well);
+  --color-cat-1: var(--cat-1);
+  --color-cat-2: var(--cat-2);
+  --color-cat-3: var(--cat-3);
+  --color-cat-4: var(--cat-4);
+  --color-cat-5: var(--cat-5);
 
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
@@ -77,88 +82,52 @@
 
 :root {
   --radius: 0.75rem;
-  --background: #f3f2ee;
-  --foreground: #1d2230;
-  --card: #ffffff;
-  --card-foreground: #1d2230;
-  --popover: #ffffff;
-  --popover-foreground: #1d2230;
-  --primary: #9a6b12;
-  --primary-foreground: #ffffff;
-  --secondary: #ebe9e2;
-  --secondary-foreground: #1d2230;
-  --muted: #ebe9e2;
-  --muted-foreground: #5d6475;
-  --accent: #ebe9e2;
-  --accent-foreground: #1d2230;
-  --destructive: #b03434;
-  --border: #dcdad2;
-  --input: #dcdad2;
-  --ring: #9a6b12;
-  --chart-1: #2f4a6b;
-  --chart-2: #9a6b12;
-  --chart-3: #2c7a4b;
-  --chart-4: #a8580c;
-  --chart-5: #b03434;
-  --sidebar: #ffffff;
-  --sidebar-foreground: #1d2230;
-  --sidebar-primary: #9a6b12;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #ebe9e2;
-  --sidebar-accent-foreground: #1d2230;
-  --sidebar-border: #dcdad2;
-  --sidebar-ring: #9a6b12;
+  /* neutral black / zinc: no blue cast in surfaces; brass stays the one warm accent */
+  --background: #09090b;
+  --foreground: #ececef;
+  --card: #131316;
+  --card-foreground: #ececef;
+  --popover: #18181b;
+  --popover-foreground: #ececef;
+  --primary: #e0b45a;
+  --primary-foreground: #18130a;
+  --secondary: #27272a;
+  --secondary-foreground: #ececef;
+  --muted: #1c1c20;
+  --muted-foreground: #a1a1aa;
+  --accent: #27272a;
+  --accent-foreground: #ececef;
+  --destructive: #ef7b7b;
+  --border: #27272a;
+  --input: #303036;
+  --ring: #e0b45a;
+  --chart-1: #d4d4d8;
+  --chart-2: #e0b45a;
+  --chart-3: #6fcf97;
+  --chart-4: #f0a35c;
+  --chart-5: #ef7b7b;
+  --sidebar: #131316;
+  --sidebar-foreground: #ececef;
+  --sidebar-primary: #e0b45a;
+  --sidebar-primary-foreground: #18130a;
+  --sidebar-accent: #27272a;
+  --sidebar-accent-foreground: #ececef;
+  --sidebar-border: #27272a;
+  --sidebar-ring: #e0b45a;
 
-  --brass: #9a6b12; --brass-soft: #f4e7c8; --steel: #2f4a6b; --steel-soft: #dde6f1;
-  --good: #2c7a4b; --good-soft: #dcefe3; --warn: #a8580c; --warn-soft: #f8e6d2; --bad: #b03434; --bad-soft: #f6dcdc;
-  --series: #2f4a6b; --grid: #e8e6df; --well: #f7f6f2;
+  --brass: #e0b45a; --brass-soft: #2e2615; --steel: #e4e4e7; --steel-soft: #27272a;
+  --good: #6fcf97; --good-soft: #13291d; --warn: #f0a35c; --warn-soft: #2f2114; --bad: #ef7b7b; --bad-soft: #301818;
+  --series: #d4d4d8; --grid: #1e1e22; --well: #0e0e11;
+  --cat-1: #c08a2a; --cat-2: #338ced; --cat-3: #00a888; --cat-4: #9887ef; --cat-5: #e24d8b;
+  color-scheme: dark;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    /* neutral black / zinc: no blue cast in surfaces; brass stays the one warm accent */
-    --background: #09090b;
-    --foreground: #ececef;
-    --card: #131316;
-    --card-foreground: #ececef;
-    --popover: #18181b;
-    --popover-foreground: #ececef;
-    --primary: #e0b45a;
-    --primary-foreground: #18130a;
-    --secondary: #27272a;
-    --secondary-foreground: #ececef;
-    --muted: #1c1c20;
-    --muted-foreground: #a1a1aa;
-    --accent: #27272a;
-    --accent-foreground: #ececef;
-    --destructive: #ef7b7b;
-    --border: #27272a;
-    --input: #303036;
-    --ring: #e0b45a;
-    --chart-1: #d4d4d8;
-    --chart-2: #e0b45a;
-    --chart-3: #6fcf97;
-    --chart-4: #f0a35c;
-    --chart-5: #ef7b7b;
-    --sidebar: #131316;
-    --sidebar-foreground: #ececef;
-    --sidebar-primary: #e0b45a;
-    --sidebar-primary-foreground: #18130a;
-    --sidebar-accent: #27272a;
-    --sidebar-accent-foreground: #ececef;
-    --sidebar-border: #27272a;
-    --sidebar-ring: #e0b45a;
-
-    --brass: #e0b45a; --brass-soft: #2e2615; --steel: #e4e4e7; --steel-soft: #27272a;
-    --good: #6fcf97; --good-soft: #13291d; --warn: #f0a35c; --warn-soft: #2f2114; --bad: #ef7b7b; --bad-soft: #301818;
-    --series: #d4d4d8; --grid: #1e1e22; --well: #0e0e11;
-    color-scheme: dark;
-  }
-}
 
 @layer base {
   * { @apply border-border outline-ring/50; }
   body { @apply bg-background text-foreground font-sans text-sm antialiased; }
   /* numbers line up in columns everywhere */
   .font-mono, td, th { font-variant-numeric: tabular-nums; }
+  /* charts: focus ring for keyboard users only, not after a tap or click */
+  [data-slot="chart"] :focus:not(:focus-visible) { outline: none; }
 }

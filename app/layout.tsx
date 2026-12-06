@@ -22,16 +22,14 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f3f2ee" },
-    { media: "(prefers-color-scheme: dark)", color: "#09090b" },
-  ],
+  themeColor: "#09090b",
+  colorScheme: "dark",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   const tags = ALLIANCES.map((a) => a.tag);
   return (
-    <html lang="en" className={cn(display.variable, body.variable, mono.variable)}>
+    <html lang="en" className={cn("dark", display.variable, body.variable, mono.variable)}>
       <body className="min-h-dvh">
         <TooltipProvider delayDuration={200}>
           <header className="sticky top-0 z-40 border-b bg-background/90 backdrop-blur supports-[backdrop-filter]:bg-background/75">

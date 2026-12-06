@@ -8,6 +8,7 @@ import { fmt, pct, when } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Delta, RankMove } from "@/components/Delta";
 import { Sparkline, sharedDomain } from "@/components/Sparkline";
+import { PowerRace, type RaceSeries } from "@/components/charts";
 import { Empty, Note, PageHeader, Placeholder, Section, Stat, StatGrid } from "@/components/kit";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EDGE, NUM, TH } from "@/components/table-kit";
@@ -42,6 +43,11 @@ async function Body() {
   const above = home?.rank ? k.alliances.find((a) => a.rank === home.rank! - 1) : undefined;
   const below = home?.rank ? k.alliances.find((a) => a.rank === home.rank! + 1) : undefined;
   const fastest = k.alliances.filter((a) => a.pct7 != null && (a.power ?? 0) > 0).sort((a, b) => b.pct7! - a.pct7!).slice(0, 3);
+  // ours first (brand colour), then the strongest others, up to five lines
+  const race: RaceSeries[] = [
+    ...k.alliances.filter((a) => a.home),
+    ...k.alliances.filter((a) => !a.home).slice(0, 4),
+  ].map((a) => ({ key: `a${a.aid}`, label: `[${a.abbr}]`, home: a.home, points: a.series }));
   const domain = sharedDomain(k.alliances.map((a) => a.series));
   const top10 = k.alliances.slice(0, 10).reduce((n, a) => n + (a.power ?? 0), 0);
 
@@ -73,6 +79,10 @@ async function Body() {
           {k.days < 7 && <> With {k.days} day{k.days === 1 ? "" : "s"} of history, 7d compares against the earliest snapshot.</>}
         </Note>
       )}
+
+      <Section title="Power race" description={<>[{HOME.tag}] and the top alliances by power, day by day. Tap or hover for each day&apos;s numbers.</>}>
+        <PowerRace series={race} />
+      </Section>
 
       <Section
         flush

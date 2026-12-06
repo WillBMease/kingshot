@@ -2,7 +2,7 @@
 // so spacing, type and colour stay consistent. See docs/design-system.md.
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, Info, TriangleAlert } from "lucide-react";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
@@ -69,16 +69,22 @@ export function Stat({ label, value, foot, className }: { label: ReactNode; valu
   );
 }
 
-/** Highlighted explanatory note (brand tint). */
+/** Explanatory note: quiet, with an info icon. Brand colour stays reserved for "us". */
 export function Note({ children, className }: { children: ReactNode; className?: string }) {
-  return <p className={cn("mb-4 rounded-lg bg-brand-soft px-3 py-2 text-[13px]", className)}>{children}</p>;
+  return (
+    <p className={cn("mb-4 flex gap-2.5 rounded-lg border bg-card/60 px-3 py-2.5 text-[13px] text-muted-foreground [&_strong]:text-foreground", className)}>
+      <Info aria-hidden className="mt-0.5 size-4 flex-none" />
+      <span>{children}</span>
+    </p>
+  );
 }
 
 /** Problem banner (failed job, stale data). Put the headline in <strong>. */
 export function Problem({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <p role="alert" className={cn("mb-4 rounded-lg border-l-3 border-bad bg-bad-soft px-3 py-2 text-[13px] [&_strong]:text-bad", className)}>
-      {children}
+    <p role="alert" className={cn("mb-4 flex gap-2.5 rounded-lg bg-bad-soft px-3 py-2.5 text-[13px] [&_strong]:text-bad", className)}>
+      <TriangleAlert aria-hidden className="mt-0.5 size-4 flex-none text-bad" />
+      <span>{children}</span>
     </p>
   );
 }

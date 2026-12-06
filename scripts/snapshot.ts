@@ -8,6 +8,8 @@
 // Raw API responses are archived to data/raw/ unless ROSTER_ARCHIVE_RAW=0 (CI has no lasting disk).
 // Uses full member profiles (heroes, gear, troops, kingdom ranks) at the same cost as basic ones:
 // one request per member of each alliance, plus one for the kingdom board.
+// After the rosters, members seen in a tracked alliance in the last 60 days who aren't in any tracked
+// roster today are looked up by id (one request each), so their history continues while they're away.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import path from "node:path";
@@ -18,6 +20,7 @@ import { ALLIANCES, KID, type TrackedAlliance } from "../lib/config.ts";
 import { dayKey } from "../lib/days.ts";
 import { writeLastRun } from "../lib/lastRun.ts";
 import { apiGet, type ApiAlliance, type ApiBoard, type ApiMember } from "../lib/mightpulse.ts";
+import { trackAway } from "../lib/away.ts";
 import { compactGovGear, compactHeroes, compactRanks, compactTroops, hashOf } from "../lib/profile.ts";
 
 const dryRun = process.argv.includes("--dry-run");
@@ -29,6 +32,7 @@ const int = (v: unknown): number | null => {
   return Number.isFinite(n) ? Math.trunc(n) : null;
 };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const nextMinute = () => sleep(61_000 - (Date.now() % 60_000));
 
 type FullMember = ApiMember & {
   vip?: number | null; x?: number | null; y?: number | null;
@@ -138,6 +142,7 @@ async function store(pool: pg.Pool, t: TrackedAlliance, alliance: ApiAlliance, m
   }
 }
 
+
 async function run(): Promise<{ ok: boolean; message: string }> {
   // Check the key even when we'd skip, so a missing key is reported before the next real run needs it.
   if (!process.env.MIGHTPULSE_KEY?.trim()) throw new Error("MIGHTPULSE_KEY is not set. Add it to web/.env.local");
@@ -149,7 +154,11 @@ async function run(): Promise<{ ok: boolean; message: string }> {
   if (ifMissing && pool) {
     const keep = await Promise.all(targets.map((t) => needsSnapshot(pool, t.tag)));
     targets = targets.filter((_, i) => keep[i]);
-    if (!targets.length) return { ok: true, message: `skipped: every alliance already has a snapshot for ${dayKey(new Date())}` };
+    if (!targets.length) {
+      // Rosters are done; finish the away lookups if an earlier run stopped before them.
+      const away = await trackAway(pool).catch((err) => `away members FAILED, ${err instanceof Error ? err.message : err}`);
+      return { ok: !away.includes("FAILED"), message: `skipped: every alliance already has a snapshot for ${dayKey(new Date())}; ${away}` };
+    }
   }
 
   const { data: board } = await apiGet<ApiBoard>(`/kingdoms/${KID}/ranks?board=alliance_power&limit=30`);
@@ -161,7 +170,7 @@ async function run(): Promise<{ ok: boolean; message: string }> {
   let failed = 0;
   for (const [i, t] of targets.entries()) {
     // Each full-roster call uses up the rest of the minute, so start the next one in a fresh minute.
-    if (i > 0) await sleep(61_000 - (Date.now() % 60_000));
+    if (i > 0) await nextMinute();
     try {
       const { data: alliance, remainingDay } = await apiGet<ApiAlliance>(
         `/alliances/${KID}/${encodeURIComponent(t.tag)}?include=info,roster,members_full&wait=60`);
@@ -202,6 +211,12 @@ async function run(): Promise<{ ok: boolean; message: string }> {
     } catch (err) {
       failed++;
       results.push(`${t.tag}: FAILED, ${err instanceof Error ? err.message : err}`);
+    }
+  }
+  if (pool) {
+    try { results.push(await trackAway(pool)); } catch (err) {
+      failed++;
+      results.push(`away members: FAILED, ${err instanceof Error ? err.message : err}`);
     }
   }
   return { ok: failed === 0, message: results.join("; ") };

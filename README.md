@@ -22,7 +22,8 @@ Live site: https://kingshot-two.vercel.app (Vercel). Data: Neon Postgres. Collec
   the latest kingdom event boards, KvK prep points per day and flags. Filters, sorting and CSV export.
   Event and KvK boards only publish the top 100, so a blank cell means "below the board's last place",
   never "zero".
-- **`/member/[uid]`**: one member's power chart and daily log across every tracked alliance, arena
+- **`/member/[uid]`**: one member's power chart and daily log across every tracked alliance (and days
+  away from them, from the lookups below), arena
   defense heroes, troops, VIP, governor gear, leaderboard ranks, event placements, KvK prep points, and
   hero/gear upgrades since tracking started.
 - **`/kingdom`**: the top 30 alliances with power, 1d/7d growth, share of the top 30, the gap to IXO
@@ -62,6 +63,13 @@ Snapshots request full member profiles (`members_full`), which cost the same as 
 and governor gear are stored once per distinct version in `roster.profile_blobs`. Snapshots are grouped
 into "tracking days" shifted 12h from UTC (`lib/days.ts`), so a late run after midnight UTC still counts
 for the right day. Tables live in the `roster` schema and are created automatically on first use.
+
+Members who leave both tracked alliances aren't dropped: after the rosters, everyone seen in IXO or FLO
+in the last 60 days who isn't in either roster today is looked up by id (`lib/away.ts`, one request
+each, at most once per tracking day) and stored in `roster.outside_snapshots` with the alliance they're
+in now. The stats use those days too, so a member's growth, sparkline and history carry on when they
+switch between IXO and FLO, leave and come back, or are caught mid-switch between the two roster calls.
+The roster table marks returning members "Back", and "Left" shows where departed members are now.
 
 ## Local development
 

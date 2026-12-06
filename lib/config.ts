@@ -16,4 +16,7 @@ export function findAlliance(tag: string): TrackedAlliance | undefined {
   return ALLIANCES.find((a) => a.tag.toLowerCase() === tag.toLowerCase());
 }
 
+/** Where-are-they-now label for a member who left and isn't in any alliance. */
+export const NO_ALLIANCE = "no alliance";
+
 export const TRACKED_AIDS = new Set(ALLIANCES.map((a) => a.aid));

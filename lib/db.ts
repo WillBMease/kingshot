@@ -42,6 +42,25 @@ CREATE TABLE IF NOT EXISTS roster.member_snapshots (
   PRIMARY KEY (snapshot_id, uid)
 );
 CREATE INDEX IF NOT EXISTS member_snapshots_uid ON roster.member_snapshots (uid);
+-- Members who were in a tracked alliance recently but aren't in any tracked roster today, looked up
+-- one by one so their history continues while they're away (left, kicked, helping another alliance).
+-- aid/alliance_* is where they are now (null = no alliance).
+CREATE TABLE IF NOT EXISTS roster.outside_snapshots (
+  taken_at timestamptz NOT NULL,
+  uid bigint NOT NULL,
+  governor_id bigint,
+  nick_name text,
+  power bigint,
+  town_center_level integer,
+  kills bigint,
+  avatar_url text,
+  kid integer,
+  aid bigint,
+  alliance_abbr text,
+  alliance_name text,
+  alliance_rank integer,
+  PRIMARY KEY (uid, taken_at)
+);
 -- Full profiles. Heroes and governor gear rarely change day to day, so each distinct version is
 -- stored once in profile_blobs and member_profiles points at it by hash.
 CREATE TABLE IF NOT EXISTS roster.profile_blobs (
@@ -217,6 +236,22 @@ export type MemberRow = {
   alliance_rank: number | null;
   alliance_rank_label: string | null;
   avatar_url: string | null;
+};
+
+export type OutsideRow = {
+  taken_at: string;
+  uid: number;
+  governor_id: number | null;
+  nick_name: string | null;
+  power: number | null;
+  town_center_level: number | null;
+  kills: number | null;
+  avatar_url: string | null;
+  kid: number | null;
+  aid: number | null;
+  alliance_abbr: string | null;
+  alliance_name: string | null;
+  alliance_rank: number | null;
 };
 
 export type ProfileRow = {

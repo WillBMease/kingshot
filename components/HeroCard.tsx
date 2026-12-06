@@ -3,13 +3,13 @@ import { avatarSrc } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Avatar } from "./Avatar";
 
-// In-game quality colours: deeper shades on the light theme, the brighter originals on dark.
+// In-game gear quality colours.
 const QUALITY = {
-  red: "text-[#c2410c] dark:text-[#f07167]",
-  mythic: "text-[#a16207] dark:text-[#e9b949]",
-  epic: "text-[#7c3aed] dark:text-[#b388eb]",
-  blue: "text-[#1d4ed8] dark:text-[#6aa9ff]",
-  green: "text-[#15803d] dark:text-[#6fcf97]",
+  red: "text-[#f07167]",
+  mythic: "text-[#e9b949]",
+  epic: "text-[#b388eb]",
+  blue: "text-[#6aa9ff]",
+  green: "text-[#6fcf97]",
   other: "text-muted-foreground",
 } as const;
 

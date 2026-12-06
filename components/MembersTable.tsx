@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { Download } from "lucide-react";
 import type { MemberStat } from "@/lib/stats";
+import { NO_ALLIANCE } from "@/lib/config";
 import { fmt, pct } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { MemberLink } from "./Avatar";
@@ -20,7 +21,10 @@ type SortKey = "name" | "rank" | "tc" | "power" | "growthPct" | "d1" | "d7" | "p
 type Tone = "info" | "bad" | "warn" | "good";
 
 function statusText(m: MemberStat): { tone: Tone; text: string } | null {
-  if (m.isNew && m.firstSeen) return { tone: "info", text: m.cameFrom ? `● From ${m.cameFrom}` : `● New ${m.firstSeen.slice(5)}` };
+  if (m.isNew && m.firstSeen) return {
+    tone: "info",
+    text: m.returning ? `● Back ${m.firstSeen.slice(5)}` : m.cameFrom && m.cameFrom !== NO_ALLIANCE ? `● From ${m.cameFrom}` : `● New ${m.firstSeen.slice(5)}`,
+  };
   if (m.flatDays != null && m.flatDays >= 7) return { tone: "bad", text: `■ Flat ${m.flatDays}d` };
   if (m.flatDays != null && m.flatDays >= 3) return { tone: "warn", text: `▲ Flat ${m.flatDays}d` };
   if (m.pct7 != null && m.pct7 >= 5) return { tone: "good", text: "★ Surging" };
@@ -81,7 +85,7 @@ const FILTERS: { id: string; label: string; fn: (m: MemberStat) => boolean }[] =
   { id: "all", label: "All", fn: () => true },
   { id: "flat", label: "Flat 3d+", fn: (m) => (m.flatDays ?? 0) >= 3 },
   { id: "growing", label: "Growing", fn: (m) => (m.d7 ?? 0) > 0 },
-  { id: "new", label: "New this week", fn: (m) => m.isNew },
+  { id: "new", label: "Joined this week", fn: (m) => m.isNew },
   { id: "r4", label: "R4–R5", fn: (m) => (m.rank ?? 0) >= 4 },
 ];
 
