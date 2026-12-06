@@ -17,6 +17,7 @@ import { Placeholder, Section, Stat, StatGrid, Tag } from "@/components/kit";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EDGE, NUM, TH } from "@/components/table-kit";
+import { ShowMore } from "@/components/ShowMore";
 
 
 export default function MemberPage({ params }: PageProps<"/member/[uid]">) {
@@ -109,36 +110,38 @@ async function Member({ params }: { params: PageProps<"/member/[uid]">["params"]
         )}
 
       <Section title="Daily log" flush>
-        <Table className={EDGE}>
-          <TableHeader>
-            <TableRow>
-              <TableHead className={TH}>Date</TableHead>
-              <TableHead className={cn(TH, "hidden sm:table-cell")}>Alliance</TableHead>
-              <TableHead className={cn(TH, "text-right")}>Power</TableHead>
-              <TableHead className={cn(TH, "pr-4 text-right md:pr-2")}>Change</TableHead>
-              <TableHead className={cn(TH, "hidden text-right md:table-cell")}>TC</TableHead>
-              <TableHead className={cn(TH, "hidden text-right md:table-cell")}>Kills</TableHead>
-              <TableHead className={cn(TH, "hidden md:table-cell")}>Rank</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((h) => (
-              <TableRow key={h.date}>
-                <TableCell className="font-mono tabular-nums">{h.until ? `${h.date} – ${h.until}` : h.date}</TableCell>
-                {h.inAlliance ? <>
-                  <TableCell className="hidden sm:table-cell">
-                    <Link href={`/${h.tag}`} className="font-mono text-xs font-semibold hover:underline hover:underline-offset-2">[{h.tag}]</Link>
-                  </TableCell>
-                  <TableCell className={NUM}>{fmt(h.power)}</TableCell>
-                  <TableCell className={cn(NUM, "pr-4 md:pr-2")}><Delta value={h.dPower} /></TableCell>
-                  <TableCell className={cn(NUM, "hidden md:table-cell")}>{h.tc ?? "–"}</TableCell>
-                  <TableCell className={cn(NUM, "hidden md:table-cell")}>{fmt(h.kills)}</TableCell>
-                  <TableCell className="hidden font-mono text-xs font-semibold md:table-cell">{h.rank != null ? `R${h.rank}` : "–"}</TableCell>
-                </> : <TableCell colSpan={6}><Badge variant="muted">Not in a tracked alliance</Badge></TableCell>}
+        <ShowMore rows={rows.length} noun="days" wide={15}>
+          <Table className={EDGE}>
+            <TableHeader>
+              <TableRow>
+                <TableHead className={TH}>Date</TableHead>
+                <TableHead className={cn(TH, "hidden sm:table-cell")}>Alliance</TableHead>
+                <TableHead className={cn(TH, "text-right")}>Power</TableHead>
+                <TableHead className={cn(TH, "pr-4 text-right md:pr-2")}>Change</TableHead>
+                <TableHead className={cn(TH, "hidden text-right md:table-cell")}>TC</TableHead>
+                <TableHead className={cn(TH, "hidden text-right md:table-cell")}>Kills</TableHead>
+                <TableHead className={cn(TH, "hidden md:table-cell")}>Rank</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {rows.map((h) => (
+                <TableRow key={h.date}>
+                  <TableCell className="font-mono tabular-nums">{h.until ? `${h.date} – ${h.until}` : h.date}</TableCell>
+                  {h.inAlliance ? <>
+                    <TableCell className="hidden sm:table-cell">
+                      <Link href={`/${h.tag}`} className="font-mono text-xs font-semibold hover:underline hover:underline-offset-2">[{h.tag}]</Link>
+                    </TableCell>
+                    <TableCell className={NUM}>{fmt(h.power)}</TableCell>
+                    <TableCell className={cn(NUM, "pr-4 md:pr-2")}><Delta value={h.dPower} /></TableCell>
+                    <TableCell className={cn(NUM, "hidden md:table-cell")}>{h.tc ?? "–"}</TableCell>
+                    <TableCell className={cn(NUM, "hidden md:table-cell")}>{fmt(h.kills)}</TableCell>
+                    <TableCell className="hidden font-mono text-xs font-semibold md:table-cell">{h.rank != null ? `R${h.rank}` : "–"}</TableCell>
+                  </> : <TableCell colSpan={6}><Badge variant="muted">Not in a tracked alliance</Badge></TableCell>}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </ShowMore>
       </Section>
     </>
   );

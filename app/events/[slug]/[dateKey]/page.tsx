@@ -9,6 +9,7 @@ import { AllianceShareTable } from "@/components/AllianceShareTable";
 import { Columns, Note, PageHeader, Placeholder, Section } from "@/components/kit";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TH } from "@/components/table-kit";
+import { ShowMore } from "@/components/ShowMore";
 
 
 export default function EventPage({ params }: PageProps<"/events/[slug]/[dateKey]">) {
@@ -43,32 +44,34 @@ async function Body({ params }: { params: PageProps<"/events/[slug]/[dateKey]">[
       </Note>
       <Columns>
         <Section title="Board" flush className="self-start">
-          <Table className="[&_tr>*:first-child]:pl-4 [&_tr>*:last-child]:pr-4">
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead className={cn(TH, "w-10 text-right")}>#</TableHead>
-                <TableHead className={cn(TH, "sticky left-0 z-10 bg-card")}>Player</TableHead>
-                <TableHead className={TH}>Alliance</TableHead>
-                <TableHead className={cn(TH, "text-right")}>Score</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {e.rows.map((r) => (
-                <TableRow key={r.rank} className={cn("border-grid", r.tracked && "bg-brand-soft hover:bg-brand-soft")}>
-                  <TableCell className="text-right font-mono">{r.rank}</TableCell>
-                  <TableCell className={cn("sticky left-0 z-10 max-w-[11rem] truncate font-medium sm:max-w-[18rem]", r.tracked ? "bg-brand-soft" : "bg-card")}>
-                    {r.tracked && r.uid
-                      ? <Link href={`/member/${r.uid}`} className="underline-offset-2 hover:underline">{r.name}</Link>
-                      : r.name}
-                  </TableCell>
-                  <TableCell className="font-mono text-xs font-semibold">
-                    {r.abbr && r.abbr !== "?" ? `[${r.abbr}]` : <span className="text-muted-foreground">–</span>}
-                  </TableCell>
-                  <TableCell className="text-right font-mono">{fmt(r.score)}</TableCell>
+          <ShowMore rows={e.rows.length} noun="players">
+            <Table className="[&_tr>*:first-child]:pl-4 [&_tr>*:last-child]:pr-4">
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead className={cn(TH, "w-10 text-right")}>#</TableHead>
+                  <TableHead className={cn(TH, "sticky left-0 z-10 bg-card")}>Player</TableHead>
+                  <TableHead className={TH}>Alliance</TableHead>
+                  <TableHead className={cn(TH, "text-right")}>Score</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {e.rows.map((r) => (
+                  <TableRow key={r.rank} className={cn("border-grid", r.tracked && "bg-brand-soft hover:bg-brand-soft")}>
+                    <TableCell className="text-right font-mono">{r.rank}</TableCell>
+                    <TableCell className={cn("sticky left-0 z-10 max-w-[11rem] truncate font-medium sm:max-w-[18rem]", r.tracked ? "bg-brand-soft" : "bg-card")}>
+                      {r.tracked && r.uid
+                        ? <Link href={`/member/${r.uid}`} className="underline-offset-2 hover:underline">{r.name}</Link>
+                        : r.name}
+                    </TableCell>
+                    <TableCell className="font-mono text-xs font-semibold">
+                      {r.abbr && r.abbr !== "?" ? `[${r.abbr}]` : <span className="text-muted-foreground">–</span>}
+                    </TableCell>
+                    <TableCell className="text-right font-mono">{fmt(r.score)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </ShowMore>
         </Section>
         <Section title="By alliance" flush className="self-start">
           <AllianceShareTable rows={e.alliances} />

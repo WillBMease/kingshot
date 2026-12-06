@@ -14,6 +14,7 @@ import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "./ui/table";
 import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group";
+import { ShowMore } from "./ShowMore";
 
 type SortKey = "name" | "rank" | "tc" | "power" | "growthPct" | "d1" | "d7" | "pct7" | "d30" | "k7" | "flatDays";
 type Tone = "info" | "bad" | "warn" | "good";
@@ -154,29 +155,31 @@ export function MembersTable({ members, fileStem }: { members: MemberStat[]; fil
           </Button>
         </div>
       </div>
-      <Table className={EDGE}>
-        <TableHeader>
-          <TableRow className="hover:bg-transparent">
-            {COLS.map((c, i) => (
-              <SortHead key={c.label} label={c.label} title={c.title} num={c.num} active={c.k === sort.key} dir={sort.dir}
-                className={cn(c.hide, i === 0 && STICKY)} onSort={c.k ? () => onSort(c.k!) : undefined} />
-            ))}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.length ? rows.map((m) => (
-            <TableRow key={m.uid} className="group/row hover:bg-well">
+      <ShowMore rows={rows.length} noun="members">
+        <Table className={EDGE}>
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
               {COLS.map((c, i) => (
-                <TableCell key={c.label} className={cn(c.num && NUM, c.hide, i === 0 && STICKY)}>{c.cell(m, domain)}</TableCell>
+                <SortHead key={c.label} label={c.label} title={c.title} num={c.num} active={c.k === sort.key} dir={sort.dir}
+                  className={cn(c.hide, i === 0 && STICKY)} onSort={c.k ? () => onSort(c.k!) : undefined} />
               ))}
             </TableRow>
-          )) : (
-            <TableRow className="hover:bg-transparent">
-              <TableCell colSpan={COLS.length} className="py-6 text-center text-muted-foreground">No members match.</TableCell>
-            </TableRow>
-          )}
-        </TableBody>
-      </Table>
+          </TableHeader>
+          <TableBody>
+            {rows.length ? rows.map((m) => (
+              <TableRow key={m.uid} className="group/row hover:bg-well">
+                {COLS.map((c, i) => (
+                  <TableCell key={c.label} className={cn(c.num && NUM, c.hide, i === 0 && STICKY)}>{c.cell(m, domain)}</TableCell>
+                ))}
+              </TableRow>
+            )) : (
+              <TableRow className="hover:bg-transparent">
+                <TableCell colSpan={COLS.length} className="py-6 text-center text-muted-foreground">No members match.</TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
+      </ShowMore>
     </>
   );
 }

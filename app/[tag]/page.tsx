@@ -21,6 +21,7 @@ import { getReadiness, readinessInsights } from "@/lib/readiness";
 import { AllianceTabs } from "@/components/AllianceTabs";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { ShowMore } from "@/components/ShowMore";
 
 export default function AlliancePage({ params }: PageProps<"/[tag]">) {
   return (
@@ -124,68 +125,72 @@ async function Dashboard({ params }: { params: PageProps<"/[tag]">["params"] }) 
       <Columns>
         <Section title="Kingdom alliances" flush>
           {d.board.length ? (
-            <Table className={EDGE}>
-              <TableHeader>
-                <TableRow className="hover:bg-transparent">
-                  <TableHead className={cn(TH, NUM)}>#</TableHead>
-                  <TableHead className={TH}>Alliance</TableHead>
-                  <TableHead className={cn(TH, NUM)}>Power</TableHead>
-                  <TableHead className={cn(TH, NUM)}>7d</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {d.board.map((r) => (
-                  <TableRow key={`${r.rank}-${r.abbr}`}
-                    className={r.ours ? "bg-brand-soft hover:bg-brand-soft" : r.tracked ? "bg-well hover:bg-well" : "hover:bg-well"}>
-                    <TableCell className={NUM}>
-                      {r.rank} <RankMove now={r.rank} was={r.rankWas} />
-                    </TableCell>
-                    <TableCell>
-                      <div className="max-w-40 truncate sm:max-w-64 lg:max-w-none" title={`[${r.abbr}] ${r.name}`}>
-                        {r.tracked && !r.ours
-                          ? <Link href={`/${r.abbr}`} className="hover:underline"><span className="font-mono text-xs font-semibold">[{r.abbr}]</span> {r.name}</Link>
-                          : <><span className="font-mono text-xs font-semibold">[{r.abbr}]</span> {r.name}</>}
-                      </div>
-                    </TableCell>
-                    <TableCell className={NUM}>{fmt(r.score)}</TableCell>
-                    <TableCell className={NUM}><Delta value={r.d7} /></TableCell>
+            <ShowMore rows={d.board.length} noun="alliances" wide={15}>
+              <Table className={EDGE}>
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className={cn(TH, NUM)}>#</TableHead>
+                    <TableHead className={TH}>Alliance</TableHead>
+                    <TableHead className={cn(TH, NUM)}>Power</TableHead>
+                    <TableHead className={cn(TH, NUM)}>7d</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {d.board.map((r) => (
+                    <TableRow key={`${r.rank}-${r.abbr}`}
+                      className={r.ours ? "bg-brand-soft hover:bg-brand-soft" : r.tracked ? "bg-well hover:bg-well" : "hover:bg-well"}>
+                      <TableCell className={NUM}>
+                        {r.rank} <RankMove now={r.rank} was={r.rankWas} />
+                      </TableCell>
+                      <TableCell>
+                        <div className="max-w-40 truncate sm:max-w-64 lg:max-w-none" title={`[${r.abbr}] ${r.name}`}>
+                          {r.tracked && !r.ours
+                            ? <Link href={`/${r.abbr}`} className="hover:underline"><span className="font-mono text-xs font-semibold">[{r.abbr}]</span> {r.name}</Link>
+                            : <><span className="font-mono text-xs font-semibold">[{r.abbr}]</span> {r.name}</>}
+                        </div>
+                      </TableCell>
+                      <TableCell className={NUM}>{fmt(r.score)}</TableCell>
+                      <TableCell className={NUM}><Delta value={r.d7} /></TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </ShowMore>
           ) : <Empty>No kingdom board data yet.</Empty>}
         </Section>
 
         <Section title="Left in the last 30 days" flush>
           {d.left.length ? (
-            <Table className={EDGE}>
-              <TableHeader>
-                <TableRow className="hover:bg-transparent">
-                  <TableHead className={TH}>Member</TableHead>
-                  <TableHead className={cn(TH, NUM)}>Power</TableHead>
-                  <TableHead className={cn(TH, NUM, "hidden sm:table-cell")}>Last seen</TableHead>
-                  <TableHead className={TH}>Now</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {d.left.map((m) => (
-                  <TableRow key={m.uid} className="hover:bg-well">
-                    <TableCell>
-                      <div className="max-w-40 sm:max-w-56">
-                        <MemberLink uid={m.uid} name={m.name} avatar={m.avatar} gid={m.gid} size={28} />
-                      </div>
-                    </TableCell>
-                    <TableCell className={NUM}>{fmt(m.power)}</TableCell>
-                    <TableCell className={cn(NUM, "hidden sm:table-cell")}>{m.lastSeen}</TableCell>
-                    <TableCell>
-                      {m.nowIn
-                        ? <Badge variant="info" asChild><Link href={`/${m.nowIn}`}>→ {m.nowIn}</Link></Badge>
-                        : <span className="text-muted-foreground">–</span>}
-                    </TableCell>
+            <ShowMore rows={d.left.length} noun="members" phone={5} wide={10}>
+              <Table className={EDGE}>
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className={TH}>Member</TableHead>
+                    <TableHead className={cn(TH, NUM)}>Power</TableHead>
+                    <TableHead className={cn(TH, NUM, "hidden sm:table-cell")}>Last seen</TableHead>
+                    <TableHead className={TH}>Now</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {d.left.map((m) => (
+                    <TableRow key={m.uid} className="hover:bg-well">
+                      <TableCell>
+                        <div className="max-w-40 sm:max-w-56">
+                          <MemberLink uid={m.uid} name={m.name} avatar={m.avatar} gid={m.gid} size={28} />
+                        </div>
+                      </TableCell>
+                      <TableCell className={NUM}>{fmt(m.power)}</TableCell>
+                      <TableCell className={cn(NUM, "hidden sm:table-cell")}>{m.lastSeen}</TableCell>
+                      <TableCell>
+                        {m.nowIn
+                          ? <Badge variant="info" asChild><Link href={`/${m.nowIn}`}>→ {m.nowIn}</Link></Badge>
+                          : <span className="text-muted-foreground">–</span>}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </ShowMore>
           ) : <Empty>Nobody has left since tracking started.</Empty>}
         </Section>
       </Columns>

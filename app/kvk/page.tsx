@@ -13,6 +13,7 @@ import { Columns, PageHeader, Placeholder, Problem, Section } from "@/components
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EDGE, NUM, TH } from "@/components/table-kit";
+import { ShowMore } from "@/components/ShowMore";
 
 export const metadata: Metadata = { title: "KvK" };
 
@@ -27,46 +28,48 @@ export default function KvkPage({ searchParams }: PageProps<"/kvk">) {
 
 function RankTable({ rows, players }: { rows: KvkRankRow[]; players: boolean }) {
   return (
-    <Table className={EDGE}>
-      <TableHeader>
-        <TableRow className="hover:bg-transparent">
-          <TableHead className={cn(TH, "w-10 text-right")}>#</TableHead>
-          <TableHead className={cn(TH, "sticky left-0 z-10 bg-card")}>{players ? "Player" : "Alliance"}</TableHead>
-          <TableHead className={TH}>Kingdom</TableHead>
-          <TableHead className={cn(TH, "text-right", players && "pr-4 md:pr-2")}>Prep points</TableHead>
-          {players && <TableHead className={cn(TH, "hidden text-right md:table-cell")}>Power</TableHead>}
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {rows.map((r) => (
-          <TableRow key={r.entity} className={cn("border-grid", r.tracked && "bg-brand-soft hover:bg-brand-soft")}>
-            <TableCell className={NUM}>{r.rank ?? r.pairRank ?? "–"}</TableCell>
-            <TableCell className={cn("sticky left-0 z-10 max-w-[11rem] sm:max-w-[16rem]", r.tracked ? "bg-brand-soft" : "bg-card")}>
-              {players ? (
-                r.tracked
-                  ? <MemberLink uid={r.entity} name={r.name} avatar={r.avatar} size={24} sub={r.abbr ? `[${r.abbr}]` : undefined} />
-                  : (
-                    <span className="flex min-w-0 items-center gap-2.5">
-                      <Avatar src={r.avatar} name={r.name} size={24} />
-                      <span className="min-w-0">
-                        <span className="block truncate font-medium">{r.name}</span>
-                        {r.abbr && <span className="block truncate font-mono text-[11px] text-muted-foreground">[{r.abbr}]</span>}
-                      </span>
-                    </span>
-                  )
-              ) : (
-                <span className="block truncate"><span className="font-mono text-xs font-semibold">[{r.abbr}]</span> {r.name}</span>
-              )}
-            </TableCell>
-            <TableCell>
-              <Badge variant={r.ours ? "info" : "muted"}>{r.ours ? "● Us" : `#${r.kid ?? "?"}`}</Badge>
-            </TableCell>
-            <TableCell className={cn(NUM, players && "pr-4 md:pr-2")}>{fmt(r.score)}</TableCell>
-            {players && <TableCell className={cn(NUM, "hidden md:table-cell")}>{fmt(r.power)}</TableCell>}
+    <ShowMore rows={rows.length} noun={players ? "players" : "alliances"}>
+      <Table className={EDGE}>
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
+            <TableHead className={cn(TH, "w-10 text-right")}>#</TableHead>
+            <TableHead className={cn(TH, "sticky left-0 z-10 bg-card")}>{players ? "Player" : "Alliance"}</TableHead>
+            <TableHead className={TH}>Kingdom</TableHead>
+            <TableHead className={cn(TH, "text-right", players && "pr-4 md:pr-2")}>Prep points</TableHead>
+            {players && <TableHead className={cn(TH, "hidden text-right md:table-cell")}>Power</TableHead>}
           </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+        </TableHeader>
+        <TableBody>
+          {rows.map((r) => (
+            <TableRow key={r.entity} className={cn("border-grid", r.tracked && "bg-brand-soft hover:bg-brand-soft")}>
+              <TableCell className={NUM}>{r.rank ?? r.pairRank ?? "–"}</TableCell>
+              <TableCell className={cn("sticky left-0 z-10 max-w-[11rem] sm:max-w-[16rem]", r.tracked ? "bg-brand-soft" : "bg-card")}>
+                {players ? (
+                  r.tracked
+                    ? <MemberLink uid={r.entity} name={r.name} avatar={r.avatar} size={24} sub={r.abbr ? `[${r.abbr}]` : undefined} />
+                    : (
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        <Avatar src={r.avatar} name={r.name} size={24} />
+                        <span className="min-w-0">
+                          <span className="block truncate font-medium">{r.name}</span>
+                          {r.abbr && <span className="block truncate font-mono text-[11px] text-muted-foreground">[{r.abbr}]</span>}
+                        </span>
+                      </span>
+                    )
+                ) : (
+                  <span className="block truncate"><span className="font-mono text-xs font-semibold">[{r.abbr}]</span> {r.name}</span>
+                )}
+              </TableCell>
+              <TableCell>
+                <Badge variant={r.ours ? "info" : "muted"}>{r.ours ? "● Us" : `#${r.kid ?? "?"}`}</Badge>
+              </TableCell>
+              <TableCell className={cn(NUM, players && "pr-4 md:pr-2")}>{fmt(r.score)}</TableCell>
+              {players && <TableCell className={cn(NUM, "hidden md:table-cell")}>{fmt(r.power)}</TableCell>}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </ShowMore>
   );
 }
 

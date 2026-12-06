@@ -8,6 +8,7 @@ import { Avatar, MemberLink } from "./Avatar";
 import { EDGE, NUM, SortHead, STICKY } from "./table-kit";
 import { Input } from "./ui/input";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "./ui/table";
+import { ShowMore } from "./ShowMore";
 
 type Key = "name" | "power" | "troopScore" | "vip" | "red" | "avgEnh" | "avgRefine" | "avgExcl" | "govGearScore" | "powerRank" | "killsRank";
 
@@ -62,30 +63,32 @@ export function ReadinessTable({ rows }: { rows: ReadinessRow[] }) {
         <Input type="search" placeholder="Search member or hero" aria-label="Search member or hero"
           className="h-9 bg-well sm:max-w-64" value={query} onChange={(e) => setQuery(e.target.value)} />
       </div>
-      <Table className={EDGE}>
-        <TableHeader>
-          <TableRow className="hover:bg-transparent">
-            {COLS.map((c, i) => (
-              <SortHead key={c.label} label={c.label} title={c.title} num={c.num} active={c.k === sort.key} dir={sort.dir}
-                className={cn(c.hide, i === 0 && STICKY)}
-                onSort={c.k ? () => setSort((s) => (s.key === c.k ? { key: c.k, dir: (-s.dir) as 1 | -1 } : { key: c.k!, dir: c.asc ? 1 : -1 })) : undefined} />
-            ))}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {sorted.length ? sorted.map((r) => (
-            <TableRow key={r.uid} className="group/row hover:bg-well">
+      <ShowMore rows={sorted.length} noun="members">
+        <Table className={EDGE}>
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
               {COLS.map((c, i) => (
-                <TableCell key={c.label} className={cn(c.num && NUM, c.hide, i === 0 && STICKY)}>{c.cell(r)}</TableCell>
+                <SortHead key={c.label} label={c.label} title={c.title} num={c.num} active={c.k === sort.key} dir={sort.dir}
+                  className={cn(c.hide, i === 0 && STICKY)}
+                  onSort={c.k ? () => setSort((s) => (s.key === c.k ? { key: c.k, dir: (-s.dir) as 1 | -1 } : { key: c.k!, dir: c.asc ? 1 : -1 })) : undefined} />
               ))}
             </TableRow>
-          )) : (
-            <TableRow className="hover:bg-transparent">
-              <TableCell colSpan={COLS.length} className="py-6 text-center text-muted-foreground">No members match.</TableCell>
-            </TableRow>
-          )}
-        </TableBody>
-      </Table>
+          </TableHeader>
+          <TableBody>
+            {sorted.length ? sorted.map((r) => (
+              <TableRow key={r.uid} className="group/row hover:bg-well">
+                {COLS.map((c, i) => (
+                  <TableCell key={c.label} className={cn(c.num && NUM, c.hide, i === 0 && STICKY)}>{c.cell(r)}</TableCell>
+                ))}
+              </TableRow>
+            )) : (
+              <TableRow className="hover:bg-transparent">
+                <TableCell colSpan={COLS.length} className="py-6 text-center text-muted-foreground">No members match.</TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
+      </ShowMore>
     </>
   );
 }

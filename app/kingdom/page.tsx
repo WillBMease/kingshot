@@ -11,6 +11,7 @@ import { Sparkline, sharedDomain } from "@/components/Sparkline";
 import { Empty, Note, PageHeader, Placeholder, Section, Stat, StatGrid } from "@/components/kit";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EDGE, NUM, TH } from "@/components/table-kit";
+import { ShowMore } from "@/components/ShowMore";
 
 export const metadata: Metadata = { title: "Kingdom" };
 
@@ -78,48 +79,50 @@ async function Body() {
         title="Alliances"
         description={<>Trend lines share one scale, so steeper means faster growth. &quot;vs [{HOME.tag}]&quot; is the power gap to us.</>}
       >
-        <Table className={EDGE}>
-          <TableHeader>
-            <TableRow className="hover:bg-transparent">
-              <TableHead className={cn(TH, "sticky left-0 z-10 bg-card")}><span className="inline-block w-9 pr-2 text-right">#</span>Alliance</TableHead>
-              <TableHead className={cn(TH, "text-right")}>Power</TableHead>
-              <TableHead className={cn(TH, "hidden text-right md:table-cell")}>1d</TableHead>
-              <TableHead className={cn(TH, "pr-4 text-right md:pr-2")}>7d</TableHead>
-              <TableHead className={cn(TH, "hidden text-right lg:table-cell")}>7d %</TableHead>
-              <TableHead className={cn(TH, "hidden text-right lg:table-cell")}>Share</TableHead>
-              <TableHead className={cn(TH, "hidden text-right md:table-cell")}>vs [{HOME.tag}]</TableHead>
-              <TableHead className={cn(TH, "hidden md:table-cell")}>Trend</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {k.alliances.map((a) => {
-              const bg = a.home ? "bg-brand-soft hover:bg-brand-soft" : a.tracked ? "bg-well hover:bg-well" : "";
-              return (
-                <TableRow key={a.aid} className={cn("border-grid", bg)}>
-                  <TableCell className={cn("sticky left-0 z-10 font-medium", a.home ? "bg-brand-soft" : a.tracked ? "bg-well" : "bg-card")}>
-                    <div className="flex max-w-44 items-center sm:max-w-none">
-                      <span className="w-9 flex-none pr-2 text-right font-mono text-xs whitespace-nowrap text-muted-foreground">
-                        <RankMove now={a.rank} was={a.rankWas} /> {a.rank}
-                      </span>
-                      <span className="min-w-0 truncate"><Name a={a} /></span>
-                    </div>
-                  </TableCell>
-                  <TableCell className={NUM}>{fmt(a.power)}</TableCell>
-                  <TableCell className={cn(NUM, "hidden md:table-cell")}><Delta value={a.d1} /></TableCell>
-                  <TableCell className={cn(NUM, "pr-4 md:pr-2")}><Delta value={a.d7} /></TableCell>
-                  <TableCell className={cn(NUM, "hidden lg:table-cell")}>
-                    {a.pct7 == null
-                      ? <span className="text-muted-foreground">–</span>
-                      : <span className={a.pct7 > 0 ? "text-good" : a.pct7 < 0 ? "text-bad" : "text-muted-foreground"}>{a.pct7 > 0 ? "+" : ""}{a.pct7.toFixed(1)}%</span>}
-                  </TableCell>
-                  <TableCell className={cn(NUM, "hidden lg:table-cell")}>{a.share == null ? "–" : pct(a.share)}</TableCell>
-                  <TableCell className={cn(NUM, "hidden md:table-cell")}>{a.home ? <span className="text-muted-foreground">us</span> : <Delta value={a.vsHome} />}</TableCell>
-                  <TableCell className="hidden md:table-cell"><Sparkline points={a.series} domain={domain} /></TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
+        <ShowMore rows={k.alliances.length} noun="alliances" wide={15}>
+          <Table className={EDGE}>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className={cn(TH, "sticky left-0 z-10 bg-card")}><span className="inline-block w-9 pr-2 text-right">#</span>Alliance</TableHead>
+                <TableHead className={cn(TH, "text-right")}>Power</TableHead>
+                <TableHead className={cn(TH, "hidden text-right md:table-cell")}>1d</TableHead>
+                <TableHead className={cn(TH, "pr-4 text-right md:pr-2")}>7d</TableHead>
+                <TableHead className={cn(TH, "hidden text-right lg:table-cell")}>7d %</TableHead>
+                <TableHead className={cn(TH, "hidden text-right lg:table-cell")}>Share</TableHead>
+                <TableHead className={cn(TH, "hidden text-right md:table-cell")}>vs [{HOME.tag}]</TableHead>
+                <TableHead className={cn(TH, "hidden md:table-cell")}>Trend</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {k.alliances.map((a) => {
+                const bg = a.home ? "bg-brand-soft hover:bg-brand-soft" : a.tracked ? "bg-well hover:bg-well" : "";
+                return (
+                  <TableRow key={a.aid} className={cn("border-grid", bg)}>
+                    <TableCell className={cn("sticky left-0 z-10 font-medium", a.home ? "bg-brand-soft" : a.tracked ? "bg-well" : "bg-card")}>
+                      <div className="flex max-w-44 items-center sm:max-w-none">
+                        <span className="w-9 flex-none pr-2 text-right font-mono text-xs whitespace-nowrap text-muted-foreground">
+                          <RankMove now={a.rank} was={a.rankWas} /> {a.rank}
+                        </span>
+                        <span className="min-w-0 truncate"><Name a={a} /></span>
+                      </div>
+                    </TableCell>
+                    <TableCell className={NUM}>{fmt(a.power)}</TableCell>
+                    <TableCell className={cn(NUM, "hidden md:table-cell")}><Delta value={a.d1} /></TableCell>
+                    <TableCell className={cn(NUM, "pr-4 md:pr-2")}><Delta value={a.d7} /></TableCell>
+                    <TableCell className={cn(NUM, "hidden lg:table-cell")}>
+                      {a.pct7 == null
+                        ? <span className="text-muted-foreground">–</span>
+                        : <span className={a.pct7 > 0 ? "text-good" : a.pct7 < 0 ? "text-bad" : "text-muted-foreground"}>{a.pct7 > 0 ? "+" : ""}{a.pct7.toFixed(1)}%</span>}
+                    </TableCell>
+                    <TableCell className={cn(NUM, "hidden lg:table-cell")}>{a.share == null ? "–" : pct(a.share)}</TableCell>
+                    <TableCell className={cn(NUM, "hidden md:table-cell")}>{a.home ? <span className="text-muted-foreground">us</span> : <Delta value={a.vsHome} />}</TableCell>
+                    <TableCell className="hidden md:table-cell"><Sparkline points={a.series} domain={domain} /></TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </ShowMore>
       </Section>
     </>
   );

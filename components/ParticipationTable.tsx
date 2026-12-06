@@ -11,6 +11,7 @@ import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table";
+import { ShowMore } from "./ShowMore";
 
 type Head = { label: string; sub?: string; title?: string };
 type Col = Head & {
@@ -131,38 +132,40 @@ export function ParticipationTable({ rows, events, kvkPhases, eventCount, fileSt
           </Button>
         </div>
       </div>
-      <Table>
-        <TableHeader>
-          <TableRow className="hover:bg-transparent">
-            {cols.map((c) => (
-              <TableHead key={c.id} title={c.title}
-                aria-sort={c.id === sort.id ? (sort.dir > 0 ? "ascending" : "descending") : undefined}
-                className={cn("h-auto py-2 align-bottom", c.num && "text-right", c.className)}>
-                <button type="button"
-                  onClick={() => setSort((s) => (s.id === c.id ? { id: c.id, dir: (-s.dir) as 1 | -1 } : { id: c.id, dir: c.asc ? 1 : -1 }))}
-                  className={cn("inline-flex min-h-8 cursor-pointer flex-col justify-end text-[11px] font-semibold tracking-wider text-muted-foreground uppercase select-none hover:text-foreground",
-                    c.num ? "items-end" : "items-start", c.id === sort.id && "text-foreground")}>
-                  <span>{c.label}<span className="inline-block w-2.5 text-center">{c.id === sort.id ? (sort.dir > 0 ? "↑" : "↓") : ""}</span></span>
-                  {c.sub && <span className="font-medium tracking-normal normal-case">{c.sub}</span>}
-                </button>
-              </TableHead>
-            ))}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {shown.length ? shown.map((r) => (
-            <TableRow key={r.uid}>
+      <ShowMore rows={shown.length} noun="members">
+        <Table>
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
               {cols.map((c) => (
-                <TableCell key={c.id} className={cn(c.num && "text-right font-mono tabular-nums", c.className)}>{c.cell(r)}</TableCell>
+                <TableHead key={c.id} title={c.title}
+                  aria-sort={c.id === sort.id ? (sort.dir > 0 ? "ascending" : "descending") : undefined}
+                  className={cn("h-auto py-2 align-bottom", c.num && "text-right", c.className)}>
+                  <button type="button"
+                    onClick={() => setSort((s) => (s.id === c.id ? { id: c.id, dir: (-s.dir) as 1 | -1 } : { id: c.id, dir: c.asc ? 1 : -1 }))}
+                    className={cn("inline-flex min-h-8 cursor-pointer flex-col justify-end text-[11px] font-semibold tracking-wider text-muted-foreground uppercase select-none hover:text-foreground",
+                      c.num ? "items-end" : "items-start", c.id === sort.id && "text-foreground")}>
+                    <span>{c.label}<span className="inline-block w-2.5 text-center">{c.id === sort.id ? (sort.dir > 0 ? "↑" : "↓") : ""}</span></span>
+                    {c.sub && <span className="font-medium tracking-normal normal-case">{c.sub}</span>}
+                  </button>
+                </TableHead>
               ))}
             </TableRow>
-          )) : (
-            <TableRow className="hover:bg-transparent">
-              <TableCell colSpan={cols.length} className="py-6 text-center text-muted-foreground">No members match.</TableCell>
-            </TableRow>
-          )}
-        </TableBody>
-      </Table>
+          </TableHeader>
+          <TableBody>
+            {shown.length ? shown.map((r) => (
+              <TableRow key={r.uid}>
+                {cols.map((c) => (
+                  <TableCell key={c.id} className={cn(c.num && "text-right font-mono tabular-nums", c.className)}>{c.cell(r)}</TableCell>
+                ))}
+              </TableRow>
+            )) : (
+              <TableRow className="hover:bg-transparent">
+                <TableCell colSpan={cols.length} className="py-6 text-center text-muted-foreground">No members match.</TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
+      </ShowMore>
     </>
   );
 }

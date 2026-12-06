@@ -43,6 +43,9 @@ Most visits are quick checks on a phone; deeper digging happens on a laptop. So:
   which way it's moving, any flag). Hide the rest with `hidden md:table-cell` (or `lg:`) on both the
   `<th>` and `<td>`. Keep the first column sticky (`sticky left-0 z-10 bg-card`) so wide tables still
   scroll sideways with names visible. Truncate long names (`MemberLink` does) instead of wrapping.
+- **Long tables** go inside `<ShowMore rows={n} noun="members">` (`components/ShowMore.tsx`): the first
+  10 rows on phones and 25 on wider screens, with a "Show all" button. Don't use scroll boxes inside
+  the page; they trap the thumb on phones.
 - **Sections** stack on phones; side-by-side layouts use `Columns` or `md:grid-cols-2`.
 - **Tap targets** at least 32px tall; filter chips scroll sideways instead of wrapping into many rows.
 - **Hover-only details** (`title`, tooltips) are extras. Anything important must be visible without hover.
