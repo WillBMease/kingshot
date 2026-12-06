@@ -71,6 +71,17 @@ in now. The stats use those days too, so a member's growth, sparkline and histor
 switch between IXO and FLO, leave and come back, or are caught mid-switch between the two roster calls.
 The roster table marks returning members "Back", and "Left" shows where departed members are now.
 
+Names are recorded with every snapshot and lookup, so renames are tracked without extra requests: the
+roster shows "was …" under anyone renamed this week (and its search matches old names), insights list
+the week's name changes, and each member page has a "Names" list with the dates each name was used.
+
+Alliances are fetched and matched by their permanent id (`/v1/alliances/{aid}`), never by tag, because
+leaders change the tag and name for fun (IXO was [BRB] "BARBZ" for a day). `IXO`/`FLO` in
+`lib/config.ts`, the URLs and `roster.snapshots.tag` are this app's permanent names; the in-game tag is
+stored in `snapshots.abbr` with the name in `alliance_name`. The alliance page shows "In game now as
+[BRB]" while they differ, lists earlier tags and names, and insights note the change. Event boards and
+KvK rows are matched to tracked alliances by id too.
+
 ## Local development
 
 `.env.local` holds `DATABASE_URL` (the Neon connection, written by `neon init`). Add the API key as an

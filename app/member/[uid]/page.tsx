@@ -84,6 +84,9 @@ async function Member({ params }: { params: PageProps<"/member/[uid]">["params"]
             <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
               {m.currentTag && <Tag className="font-semibold">{m.currentTag}</Tag>}
               <span>Governor ID <span className="font-mono">{m.gid ?? "unknown"}</span></span>
+              {m.names.length > 1 && (
+                <span>Also known as {[...new Set(m.names.map((n) => n.name).reverse())].filter((n) => n !== m.name).join(", ")}</span>
+              )}
               {!cur && <Badge variant="muted">{m.away ? `Away · ${awayLabel(m.away.where)}` : "Not in a tracked alliance"}</Badge>}
             </p>
           </div>
@@ -104,6 +107,22 @@ async function Member({ params }: { params: PageProps<"/member/[uid]">["params"]
           }))}
         />
       </Section>
+
+      {m.names.length > 1 && (
+        <Section title="Names" description="Every name seen in the daily snapshots, newest first.">
+          <ul className="grid gap-1 text-sm">
+            {[...m.names].reverse().map((n, i) => (
+              <li key={`${n.name}-${n.from}`} className="flex items-baseline gap-2">
+                <span className={cn("min-w-0 truncate", i === 0 && "font-semibold")}>{n.name}</span>
+                <span aria-hidden className="min-w-4 flex-1 translate-y-[-3px] border-b border-dotted border-border" />
+                <span className="font-mono text-xs whitespace-nowrap text-muted-foreground">
+                  {n.from === n.to ? n.from : `${n.from} – ${i === 0 && cur ? "now" : n.to}`}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
 
       {activity && <MemberActivity a={activity} eventCount={events.length} />}
 

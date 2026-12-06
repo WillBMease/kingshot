@@ -29,6 +29,8 @@ export type MemberStat = {
   isNew: boolean; // joined (or came back) after the 7-day baseline
   cameFrom: string | null; // where they were the day before joining: a tag, another alliance's tag, or "no alliance"
   returning: boolean; // they had been in this alliance before
+  aka: string[]; // other names they've used since tracking began, most recent first
+  renamedFrom: string | null; // previous name, if they changed it since the 7-day baseline
   spark: [string, number | null][]; // daily power over the last 90 tracked days (null = not in alliance)
   growthPct: number | null; // % change from their first to last point in `spark`
   growthDays: number; // days between those two points
@@ -62,8 +64,13 @@ export type Insight = {
   members?: { uid: number; name: string; note?: string }[];
 };
 
+/** A stretch of days the alliance used one in-game tag and name. */
+export type AllianceAlias = { abbr: string | null; name: string | null; from: string; to: string };
+
 export type Dashboard = {
   tag: string; aid: number | null; kid: number; name: string | null;
+  abbr: string | null; // in-game tag in the latest snapshot (can differ from `tag`, our permanent name)
+  aliases: AllianceAlias[]; // every tag/name combination seen, oldest first
   takenAt: string; firstAt: string; historyDays: number; ageHours: number;
   base7: string; base30: string;
   power: number | null; power7: number | null; count: number | null; powerRank: number | null;
@@ -151,6 +158,21 @@ async function presence(uid?: number): Promise<{ days: string[]; snaps: Snapshot
   }
   const days = [...new Set(snaps.map((s) => day(s.taken_at)))].sort();
   return { days, snaps, by };
+}
+
+export type NameRun = { name: string; from: string; to: string };
+
+/** Consecutive days under the same name, oldest first (days with no sighting don't break a run). */
+function nameRuns(byDay: Map<string, Presence> | undefined): NameRun[] {
+  const runs: NameRun[] = [];
+  for (const d of [...(byDay?.keys() ?? [])].sort()) {
+    const name = byDay!.get(d)!.name;
+    if (!name) continue;
+    const last = runs.at(-1);
+    if (last?.name === name) last.to = d;
+    else runs.push({ name, from: d, to: d });
+  }
+  return runs;
 }
 
 /** The label for where someone was: a tracked tag, another alliance's tag, or "no alliance". */
@@ -262,6 +284,19 @@ function insights(d: Omit<Dashboard, "insights" | "breakdowns">, b: Breakdowns):
     out.push({ tone: "info", title: `${moves.length} rank change${moves.length === 1 ? "" : "s"} ${span}`,
       members: names(moves, (m) => `R${m.rankWas} → R${m.rank}`) });
 
+  const now = d.aliases.at(-1), before = d.aliases.at(-2);
+  if (now && before && now.from > d.base7) {
+    const what = [now.abbr !== before.abbr && `tag [${before.abbr}] → [${now.abbr}]`,
+      now.name !== before.name && `name ${before.name} → ${now.name}`].filter(Boolean).join(", ");
+    out.push({ tone: "info", title: `Alliance renamed in game ${span}`,
+      detail: `${what} on ${now.from}. Tracking follows the alliance's permanent id, so history carries on.` });
+  }
+
+  const renamed = ms.filter((m) => m.renamedFrom);
+  if (renamed.length)
+    out.push({ tone: "info", title: `${renamed.length} name change${renamed.length === 1 ? "" : "s"} ${span}`,
+      members: names(renamed, (m) => `was ${m.renamedFrom}`) });
+
   const tcUps = ms.filter((m) => (m.tc30 ?? 0) > 0);
   if (tcUps.length)
     out.push({ tone: "good", title: `${tcUps.length} Town Center upgrade${tcUps.length === 1 ? "" : "s"}`,
@@ -341,10 +376,14 @@ export async function getDashboard(tag: string): Promise<Dashboard | null> {
     const returning = !fromStart && days.slice(0, i).some((d) => at(m.uid, d)?.tag === tag);
     const old7 = at(m.uid, day7);
     const d7 = delta(m.uid, b7, "power");
+    const runs = nameRuns(P.by.get(m.uid));
+    const name = m.nick_name ?? String(m.uid);
+    const aka = [...new Set(runs.map((r) => r.name).reverse())].filter((n) => n !== name);
+    const prevRun = runs.length > 1 && runs.at(-1)!.name === name && runs.at(-1)!.from > day7 ? runs.at(-2)! : null;
     return {
       uid: m.uid,
       gid: m.governor_id,
-      name: m.nick_name ?? String(m.uid),
+      name,
       avatar: avatarSrc(m.avatar_url),
       rank: m.alliance_rank,
       rankWas: old7?.tag === tag ? old7.rank : null,
@@ -362,6 +401,8 @@ export async function getDashboard(tag: string): Promise<Dashboard | null> {
       isNew: !fromStart && joined > day7,
       cameFrom: fromStart ? null : whereOf(before),
       returning,
+      aka,
+      renamedFrom: prevRun?.name ?? null,
       ...growth(history.slice(-90)),
     };
   });
@@ -410,8 +451,15 @@ export async function getDashboard(tag: string): Promise<Dashboard | null> {
     base.id === latest.id || base.alliance_power == null || latest.alliance_power == null
       ? null : latest.alliance_power - base.alliance_power;
 
+  const aliases: AllianceAlias[] = [];
+  for (const s of snaps) {
+    const last = aliases.at(-1);
+    if (last && last.abbr === s.abbr && last.name === s.alliance_name) last.to = day(s.taken_at);
+    else aliases.push({ abbr: s.abbr, name: s.alliance_name, from: day(s.taken_at), to: day(s.taken_at) });
+  }
+
   const base: Omit<Dashboard, "insights" | "breakdowns"> = {
-    tag: latest.tag, aid: latest.aid, kid: latest.kid, name: latest.alliance_name,
+    tag: latest.tag, aid: latest.aid, kid: latest.kid, name: latest.alliance_name, abbr: latest.abbr, aliases,
     takenAt: latest.taken_at, firstAt: first.taken_at, ageHours: (Date.now() - now) / 3_600_000,
     historyDays: Math.floor((now - t(first.taken_at)) / DAY),
     base7: day(b7.taken_at), base30: day(b30.taken_at),
@@ -447,6 +495,7 @@ export type MemberHistory = {
   currentTag: string | null;
   allianceRankByPower: number | null; allianceSize: number;
   away: { where: string; power: number | null; date: string } | null; // latest sighting outside, if not in one now
+  names: NameRun[]; // every name they've gone by, oldest first
   history: MemberHistoryPoint[];
 };
 
@@ -480,6 +529,7 @@ export async function getMemberHistory(uid: number): Promise<MemberHistory | nul
     current: idx >= 0 ? roster[idx] : null,
     currentTag: idx >= 0 ? lastIn.tag : null,
     allianceRankByPower: idx >= 0 ? idx + 1 : null, allianceSize: roster.length,
+    names: nameRuns(mine),
     away: idx < 0 && last.outside ? { where: last.outside, power: last.power, date: day(last.at) } : null,
     history,
   };

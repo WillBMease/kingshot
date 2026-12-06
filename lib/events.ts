@@ -1,6 +1,6 @@
 // Views over kingdom event leaderboards and KvK prep rankings.
 import { db, type MemberRow } from "./db.ts";
-import { ALLIANCES, KID } from "./config.ts";
+import { ALLIANCES, KID, tagOfAid } from "./config.ts";
 import { avatarSrc } from "./format.ts";
 
 const TRACKED = new Set(ALLIANCES.map((a) => a.tag));
@@ -90,8 +90,8 @@ export async function getEvent(eventId: string): Promise<EventDetail | null> {
      LEFT JOIN (${MAIN_BOARD}) b USING (event_id) WHERE e.event_id = $1`, [eventId]);
   if (!e) return null;
   const meta = toMeta(e);
-  const { rows } = await pool.query<{ rank: number; score: number | null; uid: number | null; nick_name: string | null; cur_abbr: string | null }>(
-    "SELECT rank, score, uid, nick_name, cur_abbr FROM roster.event_rows WHERE event_id = $1 AND board = $2 ORDER BY rank",
+  const { rows } = await pool.query<{ rank: number; score: number | null; uid: number | null; nick_name: string | null; cur_aid: number | null; cur_abbr: string | null }>(
+    "SELECT rank, score, uid, nick_name, cur_aid, cur_abbr FROM roster.event_rows WHERE event_id = $1 AND board = $2 ORDER BY rank",
     [eventId, meta.board]);
   const { rows: boards } = await pool.query<{ board: string; name: string | null; type: string | null }>(
     "SELECT board, name, type FROM roster.event_boards WHERE event_id = $1 ORDER BY (board = 'overall') DESC, board", [eventId]);
@@ -101,7 +101,9 @@ export async function getEvent(eventId: string): Promise<EventDetail | null> {
     // Our snapshots say who was in a tracked alliance at the time. Anyone else: their alliance today,
     // except a "today IXO/FLO" player who wasn't in our snapshots then (they joined later): unknown.
     const then = r.uid != null ? at?.get(r.uid) : undefined;
-    const abbr = then ?? (at && r.cur_abbr && TRACKED.has(r.cur_abbr) ? "?" : r.cur_abbr);
+    // Tracked alliances are matched by id, so a joke tag change (IXO → BRB) still counts as IXO.
+    const curTag = tagOfAid(r.cur_aid);
+    const abbr = then ?? (at && curTag ? "?" : curTag ?? r.cur_abbr);
     return { rank: r.rank, score: r.score, uid: r.uid, name: r.nick_name ?? String(r.uid ?? "?"), abbr, tracked: !!abbr && TRACKED.has(abbr) };
   });
   const by = new Map<string, AllianceShare>();
@@ -164,7 +166,7 @@ export async function getKvk(): Promise<Kvk | null> {
   if (!m) return null;
   const { rows: days } = await pool.query<{ day: number; name: string | null; status: string | null; kingdom_score: number | null; opponent_score: number | null; begin_at: string | null; end_at: string | null }>(
     "SELECT * FROM roster.kvk_days WHERE season = $1 AND kid = $2 ORDER BY day", [m.season, KID]);
-  const { rows: ranks } = await pool.query<{ type: string; phase: string; entity: number; rank: number | null; pair_rank: number | null; score: number | null; power: number | null; nick_name: string | null; row_kid: number | null; abbr: string | null; name: string | null; avatar_url: string | null; final: boolean | null; updated_at: string | null }>(
+  const { rows: ranks } = await pool.query<{ type: string; phase: string; entity: number; rank: number | null; pair_rank: number | null; score: number | null; power: number | null; nick_name: string | null; row_kid: number | null; aid: number | null; abbr: string | null; name: string | null; avatar_url: string | null; final: boolean | null; updated_at: string | null }>(
     "SELECT * FROM roster.kvk_ranks WHERE season = $1 AND kid = $2 ORDER BY phase, type, rank", [m.season, KID]);
 
   const players = new Map<string, KvkRankRow[]>(), alliances = new Map<string, KvkRankRow[]>();
@@ -172,8 +174,10 @@ export async function getKvk(): Promise<Kvk | null> {
   for (const r of ranks) {
     const row: KvkRankRow = {
       entity: r.entity, rank: r.rank, pairRank: r.pair_rank, score: r.score, power: r.power,
-      name: (r.type === "players" ? r.nick_name : r.name) ?? String(r.entity), kid: r.row_kid, abbr: r.abbr,
-      avatar: avatarSrc(r.avatar_url), ours: r.row_kid === KID, tracked: !!r.abbr && TRACKED.has(r.abbr) && r.row_kid === KID,
+      name: (r.type === "players" ? r.nick_name : r.name) ?? String(r.entity), kid: r.row_kid,
+      abbr: (r.row_kid === KID ? tagOfAid(r.type === "alliances" ? r.entity : r.aid) : undefined) ?? r.abbr,
+      avatar: avatarSrc(r.avatar_url), ours: r.row_kid === KID,
+      tracked: r.row_kid === KID && !!tagOfAid(r.type === "alliances" ? r.entity : r.aid),
     };
     const target = r.type === "players" ? players : alliances;
     target.set(r.phase, [...(target.get(r.phase) ?? []), row]);

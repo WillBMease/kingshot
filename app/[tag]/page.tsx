@@ -75,7 +75,16 @@ async function Dashboard({ params }: { params: PageProps<"/[tag]">["params"] }) 
       {switcher}
       <PageHeader
         title={<><Tag>{d.tag}</Tag> {d.name}</>}
-        sub={<>Kingdom #{d.kid} · updated {when(d.takenAt)} · {d.series.length} day{d.series.length === 1 ? "" : "s"} of history</>}
+        sub={<>
+          {d.abbr && d.abbr !== d.tag && <>In game now as <span className="text-foreground">[{d.abbr}]</span> · </>}
+          Kingdom #{d.kid} · updated {when(d.takenAt)} · {d.series.length} day{d.series.length === 1 ? "" : "s"} of history
+          {d.aliases.length > 1 && (
+            <span className="mt-0.5 block">
+              Also seen as {[...new Set(d.aliases.slice(0, -1).reverse().map((a) => `[${a.abbr ?? "?"}] ${a.name ?? ""}`.trim()))]
+                .filter((x) => x !== `[${d.abbr ?? "?"}] ${d.name ?? ""}`.trim()).join(", ")}
+            </span>
+          )}
+        </>}
       />
       <AllianceTabs tag={d.tag} current="overview" />
 

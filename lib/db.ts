@@ -27,6 +27,10 @@ CREATE TABLE IF NOT EXISTS roster.snapshots (
   members_fresh integer,
   members_pending integer
 );
+-- The in-game tag at the time (it can differ from \`tag\`, our permanent name). Older snapshots were
+-- fetched by tag, so theirs was the same.
+ALTER TABLE roster.snapshots ADD COLUMN IF NOT EXISTS abbr text;
+UPDATE roster.snapshots SET abbr = tag WHERE abbr IS NULL;
 CREATE INDEX IF NOT EXISTS snapshots_taken_at ON roster.snapshots (taken_at);
 CREATE TABLE IF NOT EXISTS roster.member_snapshots (
   snapshot_id bigint NOT NULL REFERENCES roster.snapshots(id) ON DELETE CASCADE,
@@ -215,6 +219,7 @@ export type SnapshotRow = {
   taken_at: string;
   kid: number;
   tag: string;
+  abbr: string | null;
   aid: number | null;
   alliance_name: string | null;
   alliance_power: number | null;

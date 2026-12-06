@@ -31,13 +31,18 @@ function statusText(m: MemberStat): { tone: Tone; text: string } | null {
   return null;
 }
 
-/** Under the name: the status badge on phones (where the Status column is hidden), the governor id otherwise. */
+/**
+ * Under the name: the status badge on phones (where the Status column is hidden), then a recent
+ * rename ("was …") or the governor id.
+ */
 function StatusOrId({ m }: { m: MemberStat }) {
   const s = statusText(m);
   return (
     <>
       {s && <Badge variant={s.tone} className="mt-0.5 h-4 px-1.5 font-sans text-[10px] sm:hidden">{s.text}</Badge>}
-      <span className={s ? "hidden sm:inline" : undefined}>{m.gid ?? ""}</span>
+      <span className={s ? "hidden sm:inline" : undefined}>
+        {m.renamedFrom ? <span className="font-sans italic" title={`Previously ${m.renamedFrom}`}>was {m.renamedFrom}</span> : m.gid ?? ""}
+      </span>
     </>
   );
 }
@@ -90,7 +95,7 @@ const FILTERS: { id: string; label: string; fn: (m: MemberStat) => boolean }[] =
 ];
 
 function toCsv(rows: MemberStat[]): string {
-  const head = ["name", "governor_id", "rank", "tc", "power", "tracked_growth_pct", "tracked_days", "power_1d", "power_7d", "pct_7d", "power_30d", "kills_7d", "flat_days", "status"];
+  const head = ["name", "governor_id", "rank", "tc", "power", "tracked_growth_pct", "tracked_days", "power_1d", "power_7d", "pct_7d", "power_30d", "kills_7d", "flat_days", "status", "other_names"];
   const cell = (v: unknown) => {
     const s = v == null ? "" : String(v);
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
@@ -98,7 +103,7 @@ function toCsv(rows: MemberStat[]): string {
   const lines = rows.map((m) => [
     m.name, m.gid, m.rank != null ? `R${m.rank}` : "", m.tc, m.power,
     m.growthPct != null ? m.growthPct.toFixed(2) : "", m.growthDays || "", m.d1, m.d7,
-    m.pct7 != null ? m.pct7.toFixed(2) : "", m.d30, m.k7, m.flatDays, statusText(m)?.text.slice(2) ?? "",
+    m.pct7 != null ? m.pct7.toFixed(2) : "", m.d30, m.k7, m.flatDays, statusText(m)?.text.slice(2) ?? "", m.aka.join(" / "),
   ].map(cell).join(","));
   return [head.join(","), ...lines].join("\n");
 }
@@ -116,7 +121,7 @@ export function MembersTable({ members, fileStem }: { members: MemberStat[]; fil
     const q = query.trim().toLowerCase();
     return members
       .filter(fn)
-      .filter((m) => !q || m.name.toLowerCase().includes(q) || String(m.gid ?? "").includes(q))
+      .filter((m) => !q || [m.name, ...m.aka].some((n) => n.toLowerCase().includes(q)) || String(m.gid ?? "").includes(q))
       .sort((a, b) => {
         const x = a[sort.key], y = b[sort.key];
         if (x == null && y == null) return 0;
@@ -152,7 +157,7 @@ export function MembersTable({ members, fileStem }: { members: MemberStat[]; fil
           </ToggleGroup>
         </div>
         <div className="flex gap-2 md:ml-auto">
-          <Input type="search" placeholder="Search name or ID" aria-label="Search members"
+          <Input type="search" placeholder="Search name, old name or ID" aria-label="Search members"
             className="h-8 bg-well md:w-52" value={query} onChange={(e) => setQuery(e.target.value)} />
           <Button variant="outline" onClick={exportCsv} disabled={!rows.length} title="Download the rows shown as CSV">
             <Download />CSV

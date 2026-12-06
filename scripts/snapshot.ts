@@ -77,10 +77,10 @@ async function store(pool: pg.Pool, t: TrackedAlliance, alliance: ApiAlliance, m
   try {
     await client.query("BEGIN");
     const { rows: [{ id: sid }] } = await client.query<{ id: number }>(
-      `INSERT INTO roster.snapshots (taken_at, kid, tag, aid, alliance_name, alliance_power, member_count,
+      `INSERT INTO roster.snapshots (taken_at, kid, tag, abbr, aid, alliance_name, alliance_power, member_count,
          power_rank, leader_name, members_fresh, members_pending)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
-      [takenAt, KID, t.tag, int(info.aid), info.name ?? null, int(info.power),
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
+      [takenAt, KID, t.tag, info.abbr ?? null, int(info.aid), info.name ?? null, int(info.power),
         int(info.count) ?? members.length, int(info.power_rank), info.leader_name ?? null,
         int(alliance.members_fresh), int(alliance.members_pending)]);
 
@@ -172,11 +172,13 @@ async function run(): Promise<{ ok: boolean; message: string }> {
     // Each full-roster call uses up the rest of the minute, so start the next one in a fresh minute.
     if (i > 0) await nextMinute();
     try {
+      // By permanent id, not tag: the in-game tag changes (IXO was BRB for a day as a joke), and the
+      // by-tag lookup can serve an old cached copy.
       const { data: alliance, remainingDay } = await apiGet<ApiAlliance>(
-        `/alliances/${KID}/${encodeURIComponent(t.tag)}?include=info,roster,members_full&wait=60`);
+        `/alliances/${t.aid}?include=info,roster,members_full&wait=60`);
       const info = alliance.alliance ?? {};
-      if (int(info.aid) !== t.aid)
-        throw new Error(`tag ${t.tag} now points at alliance ${info.aid} (${info.name}), not ${t.aid}. Update lib/config.ts.`);
+      if (int(info.aid) !== t.aid) throw new Error(`asked for alliance ${t.aid}, got ${info.aid} (${info.name})`);
+      if (info.abbr && info.abbr !== t.tag) console.log(`${t.tag} is currently [${info.abbr}] in game`);
 
       const now = new Date();
       now.setMilliseconds(0);
