@@ -23,6 +23,9 @@ export const NO_ALLIANCE = "no alliance";
 
 export const TRACKED_AIDS = new Set(ALLIANCES.map((a) => a.aid));
 
+/** The other alliances in the top WATCH_TOP by power get hourly basic rosters too (scripts/refresh.ts). */
+export const WATCH_TOP = 15;
+
 /** Our tag for a tracked alliance id, or undefined for anyone else. */
 export function tagOfAid(aid: number | null | undefined): string | undefined {
   return aid == null ? undefined : ALLIANCES.find((a) => a.aid === Number(aid))?.tag;

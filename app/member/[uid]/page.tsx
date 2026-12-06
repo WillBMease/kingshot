@@ -51,7 +51,7 @@ async function Member({ params }: { params: PageProps<"/member/[uid]">["params"]
     ["Power", fmt(cur?.power ?? lastPt?.power), <><Delta value={gain} /> over {daysTracked} day{daysTracked === 1 ? "" : "s"}</>],
     ["Alliance", m.currentTag ? <Tag>{m.currentTag}</Tag> : m.away ? awayLabel(m.away.where) : "–", cur
       ? (cur.alliance_rank != null ? `R${cur.alliance_rank}` : "rank unknown") + (tags.length > 1 ? ` · also tracked in ${tags.filter((t) => t !== m.currentTag).join(", ")}` : "")
-      : `left [${lastTag ?? "–"}]${m.away ? `, seen ${m.away.date}` : ""}`],
+      : lastTag ? `left [${lastTag}]${m.away ? `, seen ${m.away.date}` : ""}` : "another top alliance"],
     ["Power position", m.allianceRankByPower ? `#${m.allianceRankByPower}` : "–", m.currentTag ? `of ${m.allianceSize} in [${m.currentTag}]` : "–"],
     ["Town Center", cur?.town_center_level ?? lastPt?.tc ?? "–", firstPt?.tc != null && lastPt?.tc != null && lastPt.tc > firstPt.tc ? `up from ${firstPt.tc}` : "no change tracked"],
     ["Kills", fmt(cur?.kills ?? lastPt?.kills), <><Delta value={firstPt?.kills != null && lastPt?.kills != null && firstPt !== lastPt ? lastPt.kills - firstPt.kills : null} /> tracked</>],
@@ -70,12 +70,15 @@ async function Member({ params }: { params: PageProps<"/member/[uid]">["params"]
   rows.reverse();
 
   const homeTag = m.currentTag ?? lastTag;
+  const back = homeTag ? { href: `/${homeTag}`, label: `[${homeTag}] members` }
+    : m.away?.aid ? { href: `/kingdom/${m.away.aid}`, label: `${awayLabel(m.away.where)} members` }
+    : { href: "/kingdom", label: "Kingdom" };
 
   return (
     <>
       <header className="mb-4 sm:mb-5">
-        <Link href={`/${homeTag ?? ""}`} className="mb-2 inline-flex items-center gap-1 text-[13px] text-muted-foreground hover:text-foreground">
-          <ChevronLeft className="size-3.5" />[{homeTag}] members
+        <Link href={back.href} className="mb-2 inline-flex items-center gap-1 text-[13px] text-muted-foreground hover:text-foreground">
+          <ChevronLeft className="size-3.5" />{back.label}
         </Link>
         <div className="flex items-center gap-3 sm:gap-4">
           <Avatar src={m.avatar} name={m.name} size={56} />
@@ -156,7 +159,9 @@ async function Member({ params }: { params: PageProps<"/member/[uid]">["params"]
                     <TableCell className="hidden sm:table-cell">
                       {h.tag
                         ? <Link href={`/${h.tag}`} className="font-mono text-xs font-semibold hover:underline hover:underline-offset-2">[{h.tag}]</Link>
-                        : <Badge variant="muted">{awayLabel(h.outside ?? NO_ALLIANCE)}</Badge>}
+                        : h.aid && h.outside && h.outside !== NO_ALLIANCE
+                          ? <Badge variant="muted" asChild><Link href={`/kingdom/${h.aid}`}>{awayLabel(h.outside)}</Link></Badge>
+                          : <Badge variant="muted">{awayLabel(h.outside ?? NO_ALLIANCE)}</Badge>}
                     </TableCell>
                     <TableCell className={NUM}>{fmt(h.power)}</TableCell>
                     <TableCell className={cn(NUM, "pr-4 md:pr-2")}><Delta value={h.dPower} /></TableCell>

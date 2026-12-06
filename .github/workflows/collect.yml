@@ -9,15 +9,15 @@ on:
     - cron: "37 22 * * *"
     - cron: "37 1 * * *"
     - cron: "37 4 * * *"
-    # Hourly KvK check and event calendar (Mighty key; 1 free call each otherwise). Off-peak minutes:
-    # GitHub delays or drops runs scheduled at the top or half of the hour.
+    # Hourly: basic rosters of the tracked + top alliances, KvK and the event calendar. Off-peak
+    # minutes: GitHub delays or drops runs scheduled at the top or half of the hour.
     - cron: "17 * * * *"
   workflow_dispatch:
     inputs:
       job:
         description: "What to run"
         type: choice
-        options: [snapshot, events, kvk, calendar]
+        options: [hourly, snapshot, refresh, events, kvk, calendar]
         default: snapshot
       if_missing:
         description: "Snapshot: skip if today's tracking day already has one (for backup triggers)"
@@ -37,7 +37,7 @@ jobs:
       MIGHTPULSE_KEY: ${{ secrets.MIGHTPULSE_KEY }}
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       ROSTER_ARCHIVE_RAW: "0"
-      JOB: ${{ inputs.job || (github.event.schedule == '17 * * * *' && 'kvk') || 'snapshot' }}
+      JOB: ${{ inputs.job || (github.event.schedule == '17 * * * *' && 'hourly') || 'snapshot' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -45,6 +45,9 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --omit=dev --ignore-scripts
+      - name: Hourly roster refresh
+        if: env.JOB == 'hourly' || env.JOB == 'refresh'
+        run: node scripts/refresh.ts
       - name: Roster snapshot
         if: env.JOB == 'snapshot'
         run: node scripts/snapshot.ts ${{ (github.event_name == 'schedule' || inputs.if_missing) && '--if-missing' || '' }}
@@ -52,8 +55,8 @@ jobs:
         if: always() && (env.JOB == 'snapshot' || env.JOB == 'events')
         run: node scripts/events.ts
       - name: KvK
-        if: env.JOB == 'kvk'
+        if: always() && (env.JOB == 'hourly' || env.JOB == 'kvk')
         run: node scripts/kvk.ts
       - name: Event calendar
-        if: always() && (env.JOB == 'kvk' || env.JOB == 'calendar')
+        if: always() && (env.JOB == 'hourly' || env.JOB == 'kvk' || env.JOB == 'calendar')
         run: node scripts/calendar.ts

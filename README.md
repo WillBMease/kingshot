@@ -45,12 +45,19 @@ overdue, red when the latest attempt failed).
 
 | Job | Schedule (UTC) | Script | API cost |
 | --- | --- | --- | --- |
-| Roster snapshot + event boards | 22:37 daily, retries 01:37 and 04:37 (`--if-missing`) | `snapshot.ts`, `events.ts` | ~1 per member + 1 per new event |
-| KvK + calendar | hourly at :17 | `kvk.ts`, `calendar.ts` | 1–20 per run |
+| Hourly: rosters + KvK + calendar | hourly at :17 (`hourly`) | `refresh.ts`, `kvk.ts`, `calendar.ts` | ~17 + 1–20 per run |
+| Full profiles + event boards | 22:37 daily, retries 01:37 and 04:37 (`--if-missing`) | `snapshot.ts`, `events.ts` | ~1 per member + 1 per new event |
+
+`refresh.ts` takes the kingdom board and the basic roster (power, Town Center, kills, rank, name) of
+IXO, FLO and the other top 15 alliances by power, at 1 request per alliance. The daily `snapshot.ts`
+adds full hero/gear/troop profiles for IXO and FLO (1 request per member). Hourly detail is kept for 14
+days, then thinned to the last snapshot of each tracking day. The other top alliances are stored in
+`roster.watch_snapshots` / `roster.watch_members` and get their own page (`/kingdom/[aid]`, linked from
+the Kingdom table), and their rosters also show where departed IXO/FLO members went.
 
 GitHub's schedule hasn't been firing reliably, so a Mac launchd job also starts the workflow every hour
 at :20 (`scripts/trigger-github.sh`, `scripts/com.kingshot.github-trigger.plist`; log in
-`data/logs/github-trigger.log`). It starts the KvK job each hour and the snapshot once per tracking day
+`data/logs/github-trigger.log`). It starts the hourly job each hour and the snapshot once per tracking day
 between 22:00 and 10:00 UTC, again only if that run failed. The jobs still run on GitHub, using the Mac's
 `gh` login. Remove it with `launchctl bootout gui/$(id -u)/com.kingshot.github-trigger`. A cloud
 backup on cron-job.org starts the same jobs when the Mac is off; see

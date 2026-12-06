@@ -1,6 +1,6 @@
 // Turn stored snapshots into dashboard, breakdown, insight and member-history views.
-import { db, type BoardRow, type MemberRow, type OutsideRow, type SnapshotRow } from "./db.ts";
-import { ALLIANCES, findAlliance, NO_ALLIANCE, TRACKED_AIDS } from "./config.ts";
+import { db, type BoardRow, type MemberRow, type OutsideRow, type SnapshotRow, type WatchSnapshotRow } from "./db.ts";
+import { ALLIANCES, findAlliance, HOME, KID, NO_ALLIANCE, TRACKED_AIDS } from "./config.ts";
 import { dayKey } from "./days.ts";
 import { avatarSrc, fmt } from "./format.ts";
 
@@ -41,6 +41,7 @@ export type Departed = {
   nowIn: string | null; // tag of another tracked alliance they're in now
   nowOutside: string | null; // otherwise where the latest lookup found them: an alliance tag or "no alliance"
   powerNow: number | null; // their power in that latest sighting
+  nowAid: number | null; // that alliance's id (links to its page if it's a top alliance)
 };
 export type BoardStat = {
   rank: number | null; abbr: string | null; name: string | null; score: number | null;
@@ -113,52 +114,76 @@ export type Presence = {
   power: number | null; tc: number | null; kills: number | null; rank: number | null;
   name: string | null; gid: number | null; avatar: string | null;
   tag: string | null; // tracked alliance they were in
+  aid: number | null; // the alliance's id, whichever it was (null = none / unknown)
   outside: string | null; // otherwise: another alliance's tag, or "no alliance" (null = not looked up)
   at: string; // when it was recorded
 };
 
+/** Tracking day of a timestamp, in SQL (same 12h shift as lib/days.ts). */
+const SQL_DAY = "((taken_at AT TIME ZONE 'UTC') - interval '12 hours')::date";
+
+/** The last watched-alliance snapshot of each tracking day, oldest first (optionally for one alliance). */
+async function dailyWatchSnapshots(aid?: number): Promise<WatchSnapshotRow[]> {
+  const { rows } = await (await db()).query<WatchSnapshotRow>(
+    `SELECT DISTINCT ON (aid, d) * FROM (SELECT *, ${SQL_DAY} AS d FROM roster.watch_snapshots
+       ${aid != null ? "WHERE aid = $1" : ""}) w ORDER BY aid, d, taken_at DESC`, aid != null ? [aid] : []);
+  return rows.sort((x, y) => t(x.taken_at) - t(y.taken_at));
+}
+
 /**
- * Every member's whereabouts by tracking day, from both tracked rosters and the lookups of members
- * who were away from them (roster.outside_snapshots). A tracked roster beats a lookup on the same day;
- * between two rosters the later snapshot wins. `days` is every day with a tracked snapshot.
+ * Members' whereabouts by tracking day, from the tracked rosters, the other top alliances' rosters
+ * (roster.watch_*) and the lookups of members who were in none of them (roster.outside_snapshots).
+ * A tracked roster beats anything else on the same day; otherwise the later sighting wins.
+ * Only for `uids` (everyone if omitted). `days` is every day with a tracked snapshot.
  */
-async function presence(uid?: number): Promise<{ days: string[]; snaps: SnapshotRow[]; by: Map<number, Map<string, Presence>> }> {
-  const snaps = (await Promise.all(ALLIANCES.map((a) => dailySnapshots(a.tag)))).flat();
+async function presence(uids?: number[]): Promise<{ days: string[]; snaps: SnapshotRow[]; by: Map<number, Map<string, Presence>> }> {
+  const [snaps, watch] = await Promise.all([
+    Promise.all(ALLIANCES.map((a) => dailySnapshots(a.tag))).then((x) => x.flat()),
+    dailyWatchSnapshots(),
+  ]);
   const pool = await db();
-  const ids = snaps.map((s) => s.id);
-  const [{ rows: inRows }, { rows: outRows }] = await Promise.all([
-    pool.query<MemberRow>(
-      `SELECT * FROM roster.member_snapshots WHERE snapshot_id = ANY($1::bigint[])${uid != null ? " AND uid = $2" : ""}`,
-      uid != null ? [ids, uid] : [ids]),
+  const only = uids ? " AND uid = ANY($2::bigint[])" : "";
+  const args = (ids: unknown) => (uids ? [ids, uids] : [ids]);
+  const [{ rows: inRows }, { rows: watchRows }, { rows: outRows }] = await Promise.all([
+    pool.query<MemberRow>(`SELECT * FROM roster.member_snapshots WHERE snapshot_id = ANY($1::bigint[])${only}`,
+      args(snaps.map((s) => s.id))),
+    pool.query<MemberRow>(`SELECT * FROM roster.watch_members WHERE snapshot_id = ANY($1::bigint[])${only}`,
+      args(watch.map((s) => s.id))),
     pool.query<OutsideRow>(
-      `SELECT * FROM roster.outside_snapshots${uid != null ? " WHERE uid = $1" : ""} ORDER BY taken_at`, uid != null ? [uid] : []),
+      `SELECT * FROM roster.outside_snapshots WHERE true${uids ? " AND uid = ANY($1::bigint[])" : ""} ORDER BY taken_at`,
+      uids ? [uids] : []),
   ]);
   const snapById = new Map(snaps.map((s) => [s.id, s]));
+  const watchById = new Map(watch.map((s) => [s.id, s]));
   const by = new Map<number, Map<string, Presence>>();
-  const put = (id: number, d: string, p: Presence, wins: (old: Presence) => boolean) => {
+  const put = (id: number, p: Presence) => {
     if (!by.has(id)) by.set(id, new Map());
-    const m = by.get(id)!, old = m.get(d);
-    if (!old || wins(old)) m.set(d, p);
+    const m = by.get(id)!, d = day(p.at), old = m.get(d);
+    if (!old || (p.tag && !old.tag) || (!!p.tag === !!old.tag && t(p.at) > t(old.at))) m.set(d, p);
   };
   for (const r of inRows) {
     const s = snapById.get(r.snapshot_id)!;
-    put(r.uid, day(s.taken_at), {
-      power: r.power, tc: r.town_center_level, kills: r.kills, rank: r.alliance_rank,
-      name: r.nick_name, gid: r.governor_id, avatar: r.avatar_url, tag: s.tag, outside: null, at: s.taken_at,
-    }, (old) => !old.tag || t(s.taken_at) > t(old.at));
+    put(r.uid, { power: r.power, tc: r.town_center_level, kills: r.kills, rank: r.alliance_rank,
+      name: r.nick_name, gid: r.governor_id, avatar: r.avatar_url, tag: s.tag, aid: s.aid, outside: null, at: s.taken_at });
+  }
+  for (const r of watchRows) {
+    const s = watchById.get(r.snapshot_id)!;
+    put(r.uid, { power: r.power, tc: r.town_center_level, kills: r.kills, rank: r.alliance_rank,
+      name: r.nick_name, gid: r.governor_id, avatar: r.avatar_url, tag: null, aid: s.aid,
+      outside: s.abbr || s.name || String(s.aid), at: s.taken_at });
   }
   for (const r of outRows) {
     const tracked = ALLIANCES.find((a) => a.aid === r.aid); // caught moving between the two roster calls
-    put(r.uid, day(r.taken_at), {
-      power: r.power, tc: r.town_center_level, kills: r.kills, rank: tracked ? r.alliance_rank : null,
-      name: r.nick_name, gid: r.governor_id, avatar: r.avatar_url,
-      tag: tracked?.tag ?? null, outside: tracked ? null : r.alliance_abbr || (r.aid ? r.alliance_name : null) || NO_ALLIANCE,
-      at: r.taken_at,
-    }, (old) => !old.tag && t(r.taken_at) > t(old.at));
+    put(r.uid, { power: r.power, tc: r.town_center_level, kills: r.kills, rank: tracked ? r.alliance_rank : null,
+      name: r.nick_name, gid: r.governor_id, avatar: r.avatar_url, tag: tracked?.tag ?? null, aid: r.aid,
+      outside: tracked ? null : r.alliance_abbr || (r.aid ? r.alliance_name : null) || NO_ALLIANCE, at: r.taken_at });
   }
   const days = [...new Set(snaps.map((s) => day(s.taken_at)))].sort();
   return { days, snaps, by };
 }
+
+/** The label for where someone was: a tracked tag, another alliance's tag, or "no alliance". */
+const whereOf = (p: Presence | undefined): string | null => p?.tag ?? p?.outside ?? null;
 
 export type NameRun = { name: string; from: string; to: string };
 
@@ -174,9 +199,6 @@ function nameRuns(byDay: Map<string, Presence> | undefined): NameRun[] {
   }
   return runs;
 }
-
-/** The label for where someone was: a tracked tag, another alliance's tag, or "no alliance". */
-const whereOf = (p: Presence | undefined): string | null => p?.tag ?? p?.outside ?? null;
 
 function growth(spark: [string, number | null][]): Pick<MemberStat, "spark" | "growthPct" | "growthDays"> {
   const known = spark.filter((p): p is [string, number] => p[1] != null);
@@ -340,21 +362,69 @@ function insights(d: Omit<Dashboard, "insights" | "breakdowns">, b: Breakdowns):
   return out;
 }
 
+/** One alliance's daily snapshots and members, tracked (ours) or watched (another top alliance). */
+type Source = {
+  key: string; // our tag, or the watched alliance's current tag
+  aid: number;
+  snaps: SnapshotRow[]; // last of each tracking day, oldest first
+  members: (ids: number[]) => Promise<Map<number, Map<number, MemberRow>>>;
+  isHere: (p: Presence) => boolean;
+};
+
 export async function getDashboard(tag: string): Promise<Dashboard | null> {
-  const snaps = await dailySnapshots(tag);
+  const a = findAlliance(tag);
+  if (!a) return null;
+  return buildDashboard({
+    key: a.tag, aid: a.aid, snaps: await dailySnapshots(a.tag), members: membersBySnapshot,
+    isHere: (p) => p.tag === a.tag,
+  });
+}
+
+/** Dashboard for one of the other top alliances (basic hourly rosters only, no profiles). */
+export async function getWatchDashboard(aid: number): Promise<Dashboard | null> {
+  if (!Number.isSafeInteger(aid) || TRACKED_AIDS.has(aid)) return null;
+  const watch = await dailyWatchSnapshots(aid);
+  if (!watch.length) return null;
+  const key = watch.at(-1)!.abbr ?? String(aid);
+  const snaps: SnapshotRow[] = watch.map((w) => ({
+    id: w.id, taken_at: w.taken_at, kid: KID, tag: key, kind: "roster", abbr: w.abbr, aid: w.aid, alliance_name: w.name,
+    alliance_power: w.power, member_count: w.member_count, power_rank: w.power_rank, leader_name: w.leader_name,
+    members_fresh: null, members_pending: null,
+  }));
+  return buildDashboard({ key, aid, snaps, members: watchMembersBySnapshot, isHere: (p) => !p.tag && p.aid === aid });
+}
+
+async function watchMembersBySnapshot(ids: number[]): Promise<Map<number, Map<number, MemberRow>>> {
+  const out = new Map<number, Map<number, MemberRow>>();
+  if (!ids.length) return out;
+  const { rows } = await (await db()).query<MemberRow>(
+    "SELECT *, NULL AS alliance_rank_label FROM roster.watch_members WHERE snapshot_id = ANY($1::bigint[])", [ids]);
+  for (const r of rows) {
+    if (!out.has(r.snapshot_id)) out.set(r.snapshot_id, new Map());
+    out.get(r.snapshot_id)!.set(r.uid, r);
+  }
+  return out;
+}
+
+async function buildDashboard(src: Source): Promise<Dashboard | null> {
+  const { snaps, isHere } = src;
   if (!snaps.length) return null;
   const latest = snaps[snaps.length - 1];
   const first = snaps[0];
   const now = t(latest.taken_at);
   const [b1, b7, b30] = [1, 7, 30].map((d) => baseline(snaps, now, d));
-  const mem = await membersBySnapshot([latest.id]);
+  // Everyone in this alliance in the last 30 days: the current roster and who left.
+  const recent = snaps.filter((s) => t(s.taken_at) >= now - 30 * DAY);
+  const mem = await src.members([...new Set([latest.id, ...recent.map((s) => s.id)])]);
   const cur = mem.get(latest.id) ?? new Map<number, MemberRow>();
-  // Whereabouts across both alliances and away lookups, so a member's numbers carry on when they
-  // switch alliance or leave and come back.
-  const P = await presence();
+  // Whereabouts across every roster we keep and the away lookups, so a member's numbers carry on
+  // when they switch alliance or leave and come back.
+  const P = await presence([...new Set([...mem.values()].flatMap((m) => [...m.keys()]))]);
   const at = (uid: number, d: string) => P.by.get(uid)?.get(d);
   const firstDay = day(first.taken_at), latestDay = day(latest.taken_at), day7 = day(b7.taken_at);
-  const days = P.days.filter((d) => d >= firstDay && d <= latestDay);
+  const days = [...new Set(snaps.map((s) => day(s.taken_at)))];
+
+  const isHereOn = (uid: number, d: string) => { const p = at(uid, d); return !!p && isHere(p); };
 
   const delta = (uid: number, base: SnapshotRow, field: "power" | "tc" | "kills") => {
     if (base.id === latest.id) return null;
@@ -369,11 +439,11 @@ export async function getDashboard(tag: string): Promise<Dashboard | null> {
     const seen = history.filter((h): h is [string, number] => h[1] != null);
     // The current stint in this alliance: walk back from today while they were here.
     let i = days.length - 1;
-    while (i > 0 && at(m.uid, days[i - 1])?.tag === tag) i--;
+    while (i > 0 && isHereOn(m.uid, days[i - 1])) i--;
     const joined = days[i] ?? latestDay;
     const before = i > 0 ? at(m.uid, days[i - 1]) : undefined;
     const fromStart = joined === firstDay;
-    const returning = !fromStart && days.slice(0, i).some((d) => at(m.uid, d)?.tag === tag);
+    const returning = !fromStart && days.slice(0, i).some((d) => isHereOn(m.uid, d));
     const old7 = at(m.uid, day7);
     const d7 = delta(m.uid, b7, "power");
     const runs = nameRuns(P.by.get(m.uid));
@@ -386,7 +456,7 @@ export async function getDashboard(tag: string): Promise<Dashboard | null> {
       name,
       avatar: avatarSrc(m.avatar_url),
       rank: m.alliance_rank,
-      rankWas: old7?.tag === tag ? old7.rank : null,
+      rankWas: old7 && isHere(old7) ? old7.rank : null,
       power: m.power,
       tc: m.town_center_level,
       kills: m.kills,
@@ -409,20 +479,19 @@ export async function getDashboard(tag: string): Promise<Dashboard | null> {
 
   // Members seen here in the last 30 days who aren't in the latest roster, and where they are now.
   const gone = new Map<number, Departed>();
-  const recent = snaps.filter((s) => t(s.taken_at) >= now - 30 * DAY);
-  const { rows: past } = await (await db()).query<MemberRow>(
-    "SELECT * FROM roster.member_snapshots WHERE snapshot_id = ANY($1::bigint[])", [recent.map((s) => s.id)]);
+  const past = recent.flatMap((s) => [...(mem.get(s.id)?.values() ?? [])]);
   const snapDay = new Map(recent.map((s) => [s.id, day(s.taken_at)]));
   for (const m of past) {
     if (cur.has(m.uid)) continue;
     const seenDay = snapDay.get(m.snapshot_id)!;
     if ((gone.get(m.uid)?.lastSeen ?? "") > seenDay) continue;
     const latestSeen = [...(P.by.get(m.uid)?.values() ?? [])].sort((a, b) => t(b.at) - t(a.at))[0];
-    const elsewhere = latestSeen && latestSeen.tag !== tag ? latestSeen : undefined;
+    const elsewhere = latestSeen && !isHere(latestSeen) ? latestSeen : undefined;
     gone.set(m.uid, {
       uid: m.uid, name: m.nick_name ?? String(m.uid), gid: m.governor_id, avatar: avatarSrc(m.avatar_url),
       power: m.power, lastSeen: seenDay,
       nowIn: elsewhere?.tag ?? null, nowOutside: elsewhere?.outside ?? null, powerNow: elsewhere?.power ?? null,
+      nowAid: elsewhere?.aid ?? null,
     });
   }
   const left = [...gone.values()].sort((a, b) => b.lastSeen.localeCompare(a.lastSeen));
@@ -431,10 +500,14 @@ export async function getDashboard(tag: string): Promise<Dashboard | null> {
   // and show their current name from their own latest snapshot.
   const { rows: trackedNow } = await (await db()).query<SnapshotRow>(
     "SELECT DISTINCT ON (tag) * FROM roster.snapshots ORDER BY tag, taken_at DESC");
-  const { rows: boardRows } = await (await db()).query<BoardRow>(
-    "SELECT * FROM roster.kingdom_alliances WHERE snapshot_id = ANY($1::bigint[]) ORDER BY rank", [[latest.id, b7.id]]);
-  const then = new Map(boardRows.filter((r) => b7.id !== latest.id && r.snapshot_id === b7.id).map((r) => [r.aid, r]));
-  const board: BoardStat[] = boardRows.filter((r) => r.snapshot_id === latest.id).map((r) => {
+  // The board is stored with the home alliance's snapshots.
+  const home = src.aid === HOME.aid ? snaps : await dailySnapshots(HOME.tag);
+  const hLatest = home.at(-1), hB7 = hLatest ? baseline(home, t(hLatest.taken_at), 7) : undefined;
+  const { rows: boardRows } = hLatest ? await (await db()).query<BoardRow>(
+    "SELECT * FROM roster.kingdom_alliances WHERE snapshot_id = ANY($1::bigint[]) ORDER BY rank", [[hLatest.id, hB7!.id]])
+    : { rows: [] as BoardRow[] };
+  const then = new Map(boardRows.filter((r) => hB7!.id !== hLatest!.id && r.snapshot_id === hB7!.id).map((r) => [r.aid, r]));
+  const board: BoardStat[] = boardRows.filter((r) => r.snapshot_id === hLatest!.id).map((r) => {
     const old = then.get(r.aid);
     const tracked = ALLIANCES.find((a) => a.aid === r.aid);
     return {
@@ -442,7 +515,7 @@ export async function getDashboard(tag: string): Promise<Dashboard | null> {
       name: (tracked && trackedNow.find((s) => s.tag === tracked.tag)?.alliance_name) || r.name, score: r.score,
       d7: old && r.score != null && old.score != null ? r.score - old.score : null,
       rankWas: old?.rank ?? null,
-      ours: r.aid === latest.aid,
+      ours: r.aid === src.aid,
       tracked: TRACKED_AIDS.has(r.aid),
     };
   });
@@ -487,14 +560,15 @@ export async function getAllianceSummaries(): Promise<{ tag: string; label: stri
 export type MemberHistoryPoint = {
   date: string; power: number | null; tc: number | null; kills: number | null;
   rank: number | null; inAlliance: boolean; tag: string | null;
-  outside: string | null; // away from the tracked alliances: where the lookup found them ("no alliance" = none)
+  outside: string | null; // away from the tracked alliances: where we saw them ("no alliance" = none)
+  aid: number | null; // that day's alliance id, for linking to another top alliance's page
 };
 export type MemberHistory = {
   uid: number; gid: number | null; name: string; avatar: string | null;
   current: MemberRow | null; // null if they're in no tracked alliance now
   currentTag: string | null;
   allianceRankByPower: number | null; allianceSize: number;
-  away: { where: string; power: number | null; date: string } | null; // latest sighting outside, if not in one now
+  away: { where: string; aid: number | null; power: number | null; date: string } | null; // latest sighting outside, if not in one now
   names: NameRun[]; // every name they've gone by, oldest first
   history: MemberHistoryPoint[];
 };
@@ -505,32 +579,35 @@ export type MemberHistory = {
  */
 export async function getMemberHistory(uid: number): Promise<MemberHistory | null> {
   if (!Number.isSafeInteger(uid)) return null;
-  const { days, snaps, by } = await presence(uid);
+  const { days, snaps, by } = await presence([uid]);
   const mine = by.get(uid);
-  if (!mine?.size || ![...mine.values()].some((p) => p.tag)) return null;
+  if (!mine?.size) return null; // never seen in any roster we keep
   const known = [...mine.keys()].sort();
   const history: MemberHistoryPoint[] = [...new Set([...days, ...known])].sort().filter((d) => d >= known[0]).map((d) => {
     const p = mine.get(d);
     return {
       date: d, power: p?.power ?? null, tc: p?.tc ?? null, kills: p?.kills ?? null,
       rank: p?.tag ? p.rank : null, inAlliance: !!p?.tag, tag: p?.tag ?? null, outside: p?.outside ?? null,
+      aid: p?.aid ?? null,
     };
   });
   const last = [...mine.values()].sort((a, b) => t(b.at) - t(a.at))[0];
   const lastIn = [...mine.values()].filter((p) => p.tag).sort((a, b) => t(b.at) - t(a.at))[0];
 
-  // Are they in the latest roster of the alliance they were last seen in?
-  const latestOfTag = snaps.filter((s) => s.tag === lastIn.tag).at(-1)!;
-  const roster = [...((await membersBySnapshot([latestOfTag.id])).get(latestOfTag.id)?.values() ?? [])]
-    .sort((a, b) => (b.power ?? 0) - (a.power ?? 0));
+  // Are they in the latest roster of the tracked alliance they were last seen in?
+  const latestOfTag = lastIn ? snaps.filter((s) => s.tag === lastIn.tag).at(-1) : undefined;
+  const roster = latestOfTag
+    ? [...((await membersBySnapshot([latestOfTag.id])).get(latestOfTag.id)?.values() ?? [])].sort((a, b) => (b.power ?? 0) - (a.power ?? 0))
+    : [];
   const idx = roster.findIndex((m) => m.uid === uid);
   return {
-    uid, gid: last.gid ?? lastIn.gid, name: last.name ?? lastIn.name ?? String(uid), avatar: avatarSrc(last.avatar ?? lastIn.avatar),
+    uid, gid: last.gid ?? lastIn?.gid ?? null, name: last.name ?? lastIn?.name ?? String(uid),
+    avatar: avatarSrc(last.avatar ?? lastIn?.avatar ?? null),
     current: idx >= 0 ? roster[idx] : null,
-    currentTag: idx >= 0 ? lastIn.tag : null,
+    currentTag: idx >= 0 ? lastIn!.tag : null,
     allianceRankByPower: idx >= 0 ? idx + 1 : null, allianceSize: roster.length,
     names: nameRuns(mine),
-    away: idx < 0 && last.outside ? { where: last.outside, power: last.power, date: day(last.at) } : null,
+    away: idx < 0 && last.outside ? { where: last.outside, aid: last.aid, power: last.power, date: day(last.at) } : null,
     history,
   };
 }

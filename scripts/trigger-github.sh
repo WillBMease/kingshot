@@ -2,7 +2,7 @@
 # Backup trigger for the GitHub Actions "collect" workflow, run hourly by launchd
 # (scripts/com.kingshot.github-trigger.plist) because GitHub's own schedule hasn't been firing.
 # The jobs still run on GitHub; this only starts them, using this Mac's `gh` login.
-#   - every run: start the kvk job (KvK + event calendar; cheap, harmless if GitHub also ran it)
+#   - every run: start the hourly job (rosters of the tracked + top alliances, KvK, event calendar)
 #   - 22:00–09:59 UTC: start the daily snapshot once per tracking day, again only if that run failed
 # If the Mac was asleep, launchd runs this once on wake.
 export PATH=/opt/homebrew/bin:/usr/bin:/bin
@@ -26,7 +26,9 @@ dispatch() { # $1 = job, then extra -f inputs; prints the new run's id
   echo "?"
 }
 
-dispatch kvk > /dev/null && echo "kvk started"
+# (falls back to the old kvk job if the workflow on GitHub doesn't know "hourly" yet)
+if dispatch hourly > /dev/null; then echo "hourly started"
+else dispatch kvk > /dev/null && echo "kvk started (hourly not available)"; fi
 
 hour=$(date -u +%H)
 if (( 10#$hour >= 22 || 10#$hour < 10 )); then

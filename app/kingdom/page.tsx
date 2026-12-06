@@ -3,7 +3,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import type { Metadata } from "next";
 import { getKingdom, type KingdomAlliance } from "@/lib/kingdom";
-import { HOME } from "@/lib/config";
+import { HOME, WATCH_TOP } from "@/lib/config";
 import { fmt, pct, when } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Delta, RankMove } from "@/components/Delta";
@@ -31,7 +31,9 @@ function Name({ a }: { a: KingdomAlliance }) {
       <span className="font-mono text-xs font-semibold">[{a.abbr}]</span> {a.name}
     </span>
   );
-  return a.tracked ? <Link href={`/${a.abbr}`} className="hover:underline hover:underline-offset-2">{label}</Link> : label;
+  // Ours open their full dashboard; the other top alliances (hourly rosters) their own page.
+  const href = a.tracked ? `/${a.abbr}` : a.rank != null && a.rank <= WATCH_TOP ? `/kingdom/${a.aid}` : null;
+  return href ? <Link href={href} className="hover:underline hover:underline-offset-2">{label}</Link> : label;
 }
 
 async function Body() {

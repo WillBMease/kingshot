@@ -44,6 +44,11 @@ export async function trackAway(pool: pg.Pool, { force = false } = {}): Promise<
   const { rows: recent } = await pool.query<{ uid: number; taken_at: string }>(
     "SELECT uid, taken_at FROM roster.outside_snapshots WHERE taken_at >= $1", [new Date(Date.now() - 2 * 86_400_000).toISOString()]);
   const already = new Set(recent.filter((r) => dayKey(r.taken_at) === today).map((r) => r.uid));
+  // Anyone in another top alliance's roster today is already accounted for, at no cost.
+  const { rows: watched } = await pool.query<{ uid: number; taken_at: string }>(
+    `SELECT m.uid, s.taken_at FROM roster.watch_members m JOIN roster.watch_snapshots s ON s.id = m.snapshot_id
+     WHERE s.taken_at >= $1`, [new Date(Date.now() - 2 * 86_400_000).toISOString()]);
+  for (const w of watched) if (dayKey(w.taken_at) === today) already.add(w.uid);
   const todo = rows.map((r) => r.uid).filter((u) => !already.has(u));
   if (!todo.length) return `away members: none to look up (${rows.length} already done today)`;
 

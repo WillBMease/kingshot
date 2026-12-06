@@ -30,6 +30,8 @@ CREATE TABLE IF NOT EXISTS roster.snapshots (
 -- The in-game tag at the time (it can differ from \`tag\`, our permanent name). Older snapshots were
 -- fetched by tag, so theirs was the same.
 ALTER TABLE roster.snapshots ADD COLUMN IF NOT EXISTS abbr text;
+-- 'full': the daily run with hero/gear/troop profiles. 'roster': the hourly basic roster.
+ALTER TABLE roster.snapshots ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'full';
 UPDATE roster.snapshots SET abbr = tag WHERE abbr IS NULL;
 CREATE INDEX IF NOT EXISTS snapshots_taken_at ON roster.snapshots (taken_at);
 CREATE TABLE IF NOT EXISTS roster.member_snapshots (
@@ -65,6 +67,33 @@ CREATE TABLE IF NOT EXISTS roster.outside_snapshots (
   alliance_rank integer,
   PRIMARY KEY (uid, taken_at)
 );
+-- The other top alliances of the kingdom (top 15 by power, besides the tracked ones), refreshed hourly
+-- with their basic roster so members moving between alliances stay visible. Keyed by alliance id.
+CREATE TABLE IF NOT EXISTS roster.watch_snapshots (
+  id bigserial PRIMARY KEY,
+  taken_at timestamptz NOT NULL,
+  aid bigint NOT NULL,
+  abbr text,
+  name text,
+  power bigint,
+  member_count integer,
+  power_rank integer,
+  leader_name text
+);
+CREATE INDEX IF NOT EXISTS watch_snapshots_aid ON roster.watch_snapshots (aid, taken_at);
+CREATE TABLE IF NOT EXISTS roster.watch_members (
+  snapshot_id bigint NOT NULL REFERENCES roster.watch_snapshots(id) ON DELETE CASCADE,
+  uid bigint NOT NULL,
+  governor_id bigint,
+  nick_name text,
+  power bigint,
+  town_center_level integer,
+  kills bigint,
+  alliance_rank integer,
+  avatar_url text,
+  PRIMARY KEY (snapshot_id, uid)
+);
+CREATE INDEX IF NOT EXISTS watch_members_uid ON roster.watch_members (uid);
 -- Full profiles. Heroes and governor gear rarely change day to day, so each distinct version is
 -- stored once in profile_blobs and member_profiles points at it by hash.
 CREATE TABLE IF NOT EXISTS roster.profile_blobs (
@@ -219,6 +248,7 @@ export type SnapshotRow = {
   taken_at: string;
   kid: number;
   tag: string;
+  kind: "full" | "roster";
   abbr: string | null;
   aid: number | null;
   alliance_name: string | null;
@@ -241,6 +271,11 @@ export type MemberRow = {
   alliance_rank: number | null;
   alliance_rank_label: string | null;
   avatar_url: string | null;
+};
+
+export type WatchSnapshotRow = {
+  id: number; taken_at: string; aid: number; abbr: string | null; name: string | null; power: number | null;
+  member_count: number | null; power_rank: number | null; leader_name: string | null;
 };
 
 export type OutsideRow = {

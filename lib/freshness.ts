@@ -4,14 +4,15 @@ import type { Job } from "./lastRun.ts";
 
 export type Source = {
   key: Job; label: string;
-  at: string | null;            // last successful refresh (roster: newest snapshot)
+  at: string | null;            // last successful refresh (roster: newest snapshot of any kind)
   failed: string | null;        // message when the latest attempt failed
   failedAt: string | null;
   stale: boolean;               // older than expected for its schedule
 };
 
 const LABELS: [Job, string, number][] = [ // job, label, hours before it counts as stale
-  ["snapshot", "Roster", 30],
+  ["refresh", "Roster", 3],
+  ["snapshot", "Profiles", 30],
   ["events", "Event boards", 30],
   ["calendar", "Calendar", 3],
   ["kvk", "KvK", 3],
@@ -33,7 +34,7 @@ export async function getFreshness(): Promise<{ sources: Source[]; now: number }
     const byJob = new Map(runs.rows.map((r) => [r.job, r]));
     const sources = LABELS.map(([key, label, hours]): Source => {
       const r = byJob.get(key);
-      const at = key === "snapshot" ? snap.rows[0]?.at ?? null : r?.last_ok ?? null;
+      const at = key === "refresh" ? snap.rows[0]?.at ?? null : r?.last_ok ?? null;
       const iso = at ? new Date(at).toISOString() : null;
       return {
         key, label, at: iso,
