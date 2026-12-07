@@ -9,32 +9,35 @@ Live site: https://kingshot-two.vercel.app (Vercel). Data: Neon Postgres. Collec
 
 ## Pages
 
-- **`/IXO`, `/FLO`**: one dashboard per alliance:
-  - headline numbers, auto-generated insights (top gainers, fastest growers, inactivity, rank changes,
-    TC upgrades, joins and departures including moves between tracked alliances, kingdom position and
-    gaps, power concentration) and a power trend;
-  - a sortable, filterable member table (growth sparklines, 1/7/30-day gains, flat-power flags, rank
-    changes, CSV export);
-  - breakdowns by alliance rank, Town Center level and power band;
-  - combat readiness from full profiles (troop tier, VIP, defense heroes, gear, mastery, governor gear,
-    kingdom leaderboard ranks), the kingdom alliance board and recent departures.
-  Members show "Last grew": hours since their power last changed in the hourly rosters (any change
-  counts), with an "Idle 24h+" filter; the alliance power chart has a 48-hour view. "Active hours"
-  charts the share of members whose power changed in each hour of the day (last 7 days, in the
-  reader's time zone). Long insight lists fold after 6 names, and a mass rename around one word
-  (an alliance-wide joke name) is called out as a theme.
-- **`/[tag]/participation`**: one row per member with 7-day growth, days without growth, placements on
-  the latest kingdom event boards, KvK prep points per day and flags. Filters, sorting and CSV export.
-  Event and KvK boards only publish the top 100, so a blank cell means "below the board's last place",
-  never "zero".
+- **`/IXO`, `/FLO`**: one page per alliance, split into tabs (shared code in `components/alliance/`):
+  - **Overview**: headline numbers, the first 6 auto-generated insights (the rest fold away; each links
+    to the tab with its full history), the power trend with a 48-hour view and the 7-day growth spread.
+    A mass rename around one word (an alliance-wide joke name) is called out as a theme.
+  - **`/members`**: the sortable, filterable member table (growth sparklines, 1/7/30-day gains, flat-power
+    flags, "Last grew" from the hourly rosters, rank changes, CSV export) and recent departures. A day
+    picker (`?on=YYYY-MM-DD`) shows the roster as it stood at the end of any tracked day.
+  - **`/growth`**: power, headcount and median member power over time (48h/7d/30d/All), the growth
+    spread, week-by-week top gainers, the Town Center mix one roster per week, and breakdowns by rank,
+    Town Center and power band.
+  - **`/activity`**: "Active hours" (share of members whose power changed in each hour, last 7 days, in
+    the reader's time zone), the same by weekday and hour over the two weeks of hourly rosters kept, the
+    share of members whose power changed each day over all history, and who has gone quiet.
+  - **`/changes`**: a day-by-day log of joins (and where from), departures (and where to), returns,
+    renames, rank changes, Town Center upgrades and alliance tag/name changes since tracking began,
+    filterable with `?type=roster|name|rank|tc|alliance`.
+  - **`/readiness`**: combat readiness from full profiles (troop tier, VIP, defense heroes, gear,
+    mastery, governor gear, kingdom leaderboard ranks).
+  - **`/participation`**: one row per member with 7-day growth, days without growth, placements on the
+    latest kingdom event boards, KvK prep points per day and flags. Event and KvK boards only publish
+    the top 100, so a blank cell means "below the board's last place", never "zero".
 - **`/member/[uid]`**: one member's power chart and daily log across every tracked alliance (and days
   away from them, from the lookups below), arena
   defense heroes, troops, VIP, governor gear, leaderboard ranks, event placements, KvK prep points, and
   hero/gear upgrades since tracking started.
 - **`/kingdom`**: the top 30 alliances with power, 1d/7d growth, share of the top 30, the gap to IXO
   and a trend line each (from the board stored with every snapshot).
-- **`/kingdom/[aid]`**: any other alliance in the top 100 (hourly basic roster for the top 15, daily below): power trend, members,
-  who joined and left.
+- **`/kingdom/[aid]`**: any other alliance in the top 100, with the same Overview, Members, Growth and
+  Changes tabs (plus Activity for the top 15, whose rosters are hourly; the rest are checked daily).
 - **`/moves`**: who joined, left or switched alliances among IXO, FLO and the top 15, with each alliance's
   net flow over 14 days. Built from `roster.roster_changes`, which every roster refresh fills by comparing
   with that alliance's previous roster.

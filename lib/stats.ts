@@ -68,6 +68,8 @@ export type Insight = {
   title: string;
   detail?: string;
   members?: { uid: number; name: string; avatar: string | null; note?: string }[];
+  /** Where to read more: a path under the alliance (e.g. "changes?type=rank"), or an absolute path. */
+  link?: string;
 };
 
 /** A stretch of days the alliance used one in-game tag and name. */
@@ -89,7 +91,7 @@ export type Dashboard = {
 };
 
 /** Last snapshot of each tracking day for one alliance, so several runs a day don't skew deltas. */
-async function dailySnapshots(tag: string): Promise<SnapshotRow[]> {
+export async function dailySnapshots(tag: string): Promise<SnapshotRow[]> {
   const { rows } = await (await db()).query<SnapshotRow>(
     "SELECT * FROM roster.snapshots WHERE tag = $1 ORDER BY taken_at", [tag]);
   const byDay = new Map<string, SnapshotRow>();
@@ -105,7 +107,7 @@ function baseline(snaps: SnapshotRow[], now: number, days: number): SnapshotRow 
   return found;
 }
 
-async function membersBySnapshot(ids: number[]): Promise<Map<number, Map<number, MemberRow>>> {
+export async function membersBySnapshot(ids: number[]): Promise<Map<number, Map<number, MemberRow>>> {
   const out = new Map<number, Map<number, MemberRow>>();
   if (!ids.length) return out;
   const { rows } = await (await db()).query<MemberRow>(
@@ -131,7 +133,7 @@ export type Presence = {
 const SQL_DAY = "((taken_at AT TIME ZONE 'UTC') - interval '12 hours')::date";
 
 /** The last watched-alliance snapshot of each tracking day, oldest first (optionally for one alliance). */
-async function dailyWatchSnapshots(aid?: number): Promise<WatchSnapshotRow[]> {
+export async function dailyWatchSnapshots(aid?: number): Promise<WatchSnapshotRow[]> {
   const { rows } = await (await db()).query<WatchSnapshotRow>(
     `SELECT DISTINCT ON (aid, d) * FROM (SELECT *, ${SQL_DAY} AS d FROM roster.watch_snapshots
        ${aid != null ? "WHERE aid = $1" : ""}) w ORDER BY aid, d, taken_at DESC`, aid != null ? [aid] : []);
@@ -144,7 +146,7 @@ async function dailyWatchSnapshots(aid?: number): Promise<WatchSnapshotRow[]> {
  * A tracked roster beats anything else on the same day; otherwise the later sighting wins.
  * Only for `uids` (everyone if omitted). `days` is every day with a tracked snapshot.
  */
-async function presence(uids?: number[]): Promise<{ days: string[]; snaps: SnapshotRow[]; by: Map<number, Map<string, Presence>> }> {
+export async function presence(uids?: number[]): Promise<{ days: string[]; snaps: SnapshotRow[]; by: Map<number, Map<string, Presence>> }> {
   const [snaps, watch] = await Promise.all([
     Promise.all(ALLIANCES.map((a) => dailySnapshots(a.tag))).then((x) => x.flat()),
     dailyWatchSnapshots(),
@@ -191,7 +193,7 @@ async function presence(uids?: number[]): Promise<{ days: string[]; snaps: Snaps
 }
 
 /** The label for where someone was: a tracked tag, another alliance's tag, or "no alliance". */
-const whereOf = (p: Presence | undefined): string | null => p?.tag ?? p?.outside ?? null;
+export const whereOf = (p: Presence | undefined): string | null => p?.tag ?? p?.outside ?? null;
 
 export type NameRun = { name: string; from: string; to: string };
 
@@ -326,18 +328,18 @@ function insights(d: Omit<Dashboard, "insights" | "breakdowns">, b: Breakdowns):
   if (enoughHistory) {
     const byGain = ms.filter((m) => m.d7 != null).sort((a, b) => b.d7! - a.d7!);
     if (byGain[0]?.d7)
-      out.push({ tone: "good", title: `Biggest gains ${span}`,
+      out.push({ tone: "good", title: `Biggest gains ${span}`, link: "growth",
         members: names(byGain.slice(0, 5), (m) => `+${fmt(m.d7)}`) });
     const byPct = ms.filter((m) => m.pct7 != null && (m.power ?? 0) >= 5e6).sort((a, b) => b.pct7! - a.pct7!);
     if (byPct[0]?.pct7)
-      out.push({ tone: "good", title: `Fastest growth ${span}`, detail: "Accounts over 5M power, by % gained.",
+      out.push({ tone: "good", title: `Fastest growth ${span}`, link: "growth", detail: "Accounts over 5M power, by % gained.",
         members: names(byPct.slice(0, 5), (m) => `+${m.pct7!.toFixed(1)}%`) });
 
     const growing = ms.filter((m) => (m.d7 ?? 0) > 0).length;
     const shrinking = ms.filter((m) => (m.d7 ?? 0) < 0);
     out.push({
       tone: growing / Math.max(ms.length, 1) >= 0.7 ? "good" : "info",
-      title: `${growing} of ${ms.length} members grew ${span}`,
+      title: `${growing} of ${ms.length} members grew ${span}`, link: "growth",
       detail: shrinking.length ? `${shrinking.length} lost power (troop losses or dismissals).` : undefined,
       members: shrinking.length ? names(shrinking.sort((a, b) => a.d7! - b.d7!).slice(0, 5), (m) => fmt(m.d7)) : undefined,
     });
@@ -349,7 +351,7 @@ function insights(d: Omit<Dashboard, "insights" | "breakdowns">, b: Breakdowns):
     const quiet = known.filter((m) => m.idleHours! >= 24).sort((a, b) => b.idleHours! - a.idleHours!);
     out.push({
       tone: active / known.length >= 0.8 ? "good" : active / known.length >= 0.6 ? "info" : "warn",
-      title: `${active} of ${known.length} members grew in the last 24 hours`,
+      title: `${active} of ${known.length} members grew in the last 24 hours`, link: "activity",
       detail: "From the hourly rosters: any change in power counts (training, building, research).",
       members: quiet.length ? names(quiet.slice(0, 6), (m) => `${m.idleAtLeast ? "no change in " : ""}${idleText(m.idleHours!)}`) : undefined,
     });
@@ -358,39 +360,39 @@ function insights(d: Omit<Dashboard, "insights" | "breakdowns">, b: Breakdowns):
   const flat = ms.filter((m) => (m.flatDays ?? 0) >= 3).sort((a, b) => (b.flatDays ?? 0) - (a.flatDays ?? 0));
   if (flat.length)
     out.push({ tone: flat.some((m) => (m.flatDays ?? 0) >= 7) ? "bad" : "warn",
-      title: `${flat.length} member${flat.length === 1 ? " hasn't" : "s haven't"} grown in 3+ days`,
+      title: `${flat.length} member${flat.length === 1 ? " hasn't" : "s haven't"} grown in 3+ days`, link: "activity",
       detail: "Power hasn't changed, which usually means they haven't logged in.",
       members: names(flat.slice(0, 8), (m) => `${m.flatDays}d, ${fmt(m.power)}`) });
 
   const moves = ms.filter((m) => m.rankWas != null && m.rank != null && m.rank !== m.rankWas);
   if (moves.length)
-    out.push({ tone: "info", title: `${moves.length} rank change${moves.length === 1 ? "" : "s"} ${span}`,
+    out.push({ tone: "info", title: `${moves.length} rank change${moves.length === 1 ? "" : "s"} ${span}`, link: "changes?type=rank",
       members: names(moves, (m) => `R${m.rankWas} → R${m.rank}`) });
 
   const now = d.aliases.at(-1), before = d.aliases.at(-2);
   if (now && before && now.from > d.base7) {
     const what = [now.abbr !== before.abbr && `tag [${before.abbr}] → [${now.abbr}]`,
       now.name !== before.name && `name ${before.name} → ${now.name}`].filter(Boolean).join(", ");
-    out.push({ tone: "info", title: `Alliance renamed in game ${span}`,
+    out.push({ tone: "info", title: `Alliance renamed in game ${span}`, link: "changes?type=alliance",
       detail: `${what} on ${now.from}. Tracking follows the alliance's permanent id, so history carries on.` });
   }
 
   const renamed = ms.filter((m) => m.renamedFrom);
   if (renamed.length) {
     const theme = nameTheme(renamed.map((m) => [m.name, m.renamedFrom!]));
-    out.push({ tone: "info", title: `${renamed.length} name change${renamed.length === 1 ? "" : "s"} ${span}`,
+    out.push({ tone: "info", title: `${renamed.length} name change${renamed.length === 1 ? "" : "s"} ${span}`, link: "changes?type=name",
       detail: theme ? `${theme.count} of them added “${theme.text}” to their name, so it looks like an alliance-wide theme.` : undefined,
       members: names(renamed, (m) => `was ${m.renamedFrom}`) });
   }
 
   const tcUps = ms.filter((m) => (m.tc30 ?? 0) > 0);
   if (tcUps.length)
-    out.push({ tone: "good", title: `${tcUps.length} Town Center upgrade${tcUps.length === 1 ? "" : "s"}`,
+    out.push({ tone: "good", title: `${tcUps.length} Town Center upgrade${tcUps.length === 1 ? "" : "s"}`, link: "changes?type=tc",
       members: names(tcUps.sort((a, b) => (b.tc ?? 0) - (a.tc ?? 0)), (m) => `now TC${m.tc}`) });
 
   const fresh = ms.filter((m) => m.isNew);
   if (fresh.length || d.left7)
-    out.push({ tone: "info", title: `Roster: +${fresh.length} joined, −${d.left7} left ${span}`,
+    out.push({ tone: "info", title: `Roster: +${fresh.length} joined, −${d.left7} left ${span}`, link: "changes?type=roster",
       members: [
         ...names(fresh, (m) => (m.returning ? "came back" : m.cameFrom && m.cameFrom !== NO_ALLIANCE ? `from ${m.cameFrom}` : `joined, ${fmt(m.power)}`)),
         ...d.left.filter((l) => l.lastSeen >= d.base7).map((l) => ({
@@ -414,13 +416,13 @@ function insights(d: Omit<Dashboard, "insights" | "breakdowns">, b: Breakdowns):
     const top10 = d.board.slice(0, 10).filter((r) => r.d7 != null && r.score);
     const avgPct = top10.length ? top10.reduce((a, r) => a + r.d7! / (r.score! - r.d7!), 0) / top10.length * 100 : null;
     const myPct = mine.d7 != null && mine.score ? (mine.d7 / (mine.score - mine.d7)) * 100 : null;
-    out.push({ tone: mine.rank === 1 ? "good" : "info", title: `#${mine.rank} in kingdom #${d.kid} by alliance power`,
+    out.push({ tone: mine.rank === 1 ? "good" : "info", title: `#${mine.rank} in kingdom #${d.kid} by alliance power`, link: "/kingdom",
       detail: [parts.join(". "),
         myPct != null && avgPct != null ? `Grew ${myPct.toFixed(1)}% ${span} vs ${avgPct.toFixed(1)}% average for the top 10` : ""]
         .filter(Boolean).map((s) => s + ".").join(" ") });
   }
 
-  out.push({ tone: "info", title: `Top 10 members hold ${(b.top10 * 100).toFixed(0)}% of power`,
+  out.push({ tone: "info", title: `Top 10 members hold ${(b.top10 * 100).toFixed(0)}% of power`, link: "growth",
     detail: `Top 5: ${(b.top5 * 100).toFixed(0)}%, top 20: ${(b.top20 * 100).toFixed(0)}%. Median member: ${fmt(b.median)}, average: ${fmt(b.mean)}.` });
 
   return out;
@@ -438,13 +440,19 @@ type Source = {
   /** Every snapshot (hourly included) of this alliance since `since`: uid, time, power. */
   hourly: (since: string) => Promise<{ uid: number; taken_at: string; power: number | null }[]>;
   cadence: "hourly" | "daily";
+  asOf?: string; // looking back at a past day: skip what only makes sense for "now" (activity, last 48h)
 };
 
 const ACTIVITY_DAYS = 7;
+const upTo = <T extends { taken_at: string }>(snaps: T[], asOf?: string) => (asOf ? snaps.filter((s) => day(s.taken_at) <= asOf) : snaps);
 
 /** Last time each member's power changed between consecutive hourly snapshots, and the window watched. */
 async function activity(src: Source, latestAt: string): Promise<{ from: string | null; changed: Map<number, string>; pulse: PulsePoint[] }> {
-  const rows = await src.hourly(new Date(t(latestAt) - ACTIVITY_DAYS * DAY).toISOString());
+  return pulseOf(await src.hourly(new Date(t(latestAt) - ACTIVITY_DAYS * DAY).toISOString()));
+}
+
+/** Walk hourly rosters in order: members active per roster, and when each member's power last changed. */
+export function pulseOf(rows: { uid: number; taken_at: string; power: number | null }[]): { from: string | null; changed: Map<number, string>; pulse: PulsePoint[] } {
   const changed = new Map<number, string>(), last = new Map<number, number | null>();
   let from: string | null = null;
   // Group by roster so each hour can be compared with the one before it.
@@ -474,11 +482,12 @@ async function activity(src: Source, latestAt: string): Promise<{ from: string |
   return { from, changed, pulse };
 }
 
-export async function getDashboard(tag: string): Promise<Dashboard | null> {
+/** Pass `asOf` (a tracking day) to see the alliance as it was at the end of that day. */
+export async function getDashboard(tag: string, asOf?: string): Promise<Dashboard | null> {
   const a = findAlliance(tag);
   if (!a) return null;
   return buildDashboard({
-    key: a.tag, aid: a.aid, snaps: await dailySnapshots(a.tag), members: membersBySnapshot, cadence: "hourly",
+    key: a.tag, aid: a.aid, snaps: upTo(await dailySnapshots(a.tag), asOf), asOf, members: membersBySnapshot, cadence: "hourly",
     isHere: (p) => p.tag === a.tag,
     totals: async (since) => (await (await db()).query<HourPoint>(
       "SELECT taken_at AS at, alliance_power AS power, member_count AS count FROM roster.snapshots WHERE tag = $1 AND taken_at >= $2 ORDER BY taken_at",
@@ -490,9 +499,9 @@ export async function getDashboard(tag: string): Promise<Dashboard | null> {
 }
 
 /** Dashboard for one of the other top alliances (basic hourly rosters only, no profiles). */
-export async function getWatchDashboard(aid: number): Promise<Dashboard | null> {
+export async function getWatchDashboard(aid: number, asOf?: string): Promise<Dashboard | null> {
   if (!Number.isSafeInteger(aid) || TRACKED_AIDS.has(aid)) return null;
-  const watch = await dailyWatchSnapshots(aid);
+  const watch = upTo(await dailyWatchSnapshots(aid), asOf);
   if (!watch.length) return null;
   const key = watch.at(-1)!.abbr ?? String(aid);
   const snaps: SnapshotRow[] = watch.map((w) => ({
@@ -501,7 +510,7 @@ export async function getWatchDashboard(aid: number): Promise<Dashboard | null> 
     members_fresh: null, members_pending: null,
   }));
   return buildDashboard({
-    key, aid, snaps, members: watchMembersBySnapshot, isHere: (p) => !p.tag && p.aid === aid,
+    key, aid, snaps, asOf, members: watchMembersBySnapshot, isHere: (p) => !p.tag && p.aid === aid,
     cadence: watch.at(-1)!.kind,
     totals: async (since) => (await (await db()).query<HourPoint>(
       "SELECT taken_at AS at, power, member_count AS count FROM roster.watch_snapshots WHERE aid = $1 AND taken_at >= $2 ORDER BY taken_at",
@@ -513,7 +522,7 @@ export async function getWatchDashboard(aid: number): Promise<Dashboard | null> 
   });
 }
 
-async function watchMembersBySnapshot(ids: number[]): Promise<Map<number, Map<number, MemberRow>>> {
+export async function watchMembersBySnapshot(ids: number[]): Promise<Map<number, Map<number, MemberRow>>> {
   const out = new Map<number, Map<number, MemberRow>>();
   if (!ids.length) return out;
   const { rows } = await (await db()).query<MemberRow>(
@@ -540,8 +549,8 @@ async function buildDashboard(src: Source): Promise<Dashboard | null> {
   // when they switch alliance or leave and come back.
   const [P, act, hourly] = await Promise.all([
     presence([...new Set([...mem.values()].flatMap((m) => [...m.keys()]))]),
-    activity(src, latest.taken_at),
-    src.totals(new Date(now - 2 * DAY).toISOString()),
+    src.asOf ? { from: null, changed: new Map<number, string>(), pulse: [] } : activity(src, latest.taken_at),
+    src.asOf ? [] : src.totals(new Date(now - 2 * DAY).toISOString()),
   ]);
   // Activity needs a few hours of hourly rosters before "no change" means anything.
   const watchedHours = act.from ? (now - t(act.from)) / 3_600_000 : 0;
