@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { Columns, Empty, Note, PageHeader, Placeholder, Problem, Section, Stat, StatGrid, Tag } from "@/components/kit";
 import { Delta, RankMove } from "@/components/Delta";
 import { TrendChart } from "@/components/TrendChart";
+import { ActiveHours } from "@/components/ActiveHours";
 import { GrowthDistribution } from "@/components/charts";
 import { MembersTable } from "@/components/MembersTable";
 import { AllianceSwitcher } from "@/components/AllianceSwitcher";
@@ -128,6 +129,10 @@ async function Dashboard({ params }: { params: PageProps<"/[tag]">["params"] }) 
           <GrowthDistribution pct7={d.members.map((m) => m.pct7)} since={d.base7} />
         </Section>
       </Columns>
+
+      <Section title="Active hours" description="When members are on, by hour of the day.">
+        <ActiveHours pulse={d.pulse} />
+      </Section>
 
       <Section title="Members" flush>
         <MembersTable members={d.members} fileStem={`${d.tag}-${d.series[d.series.length - 1].date}`} />

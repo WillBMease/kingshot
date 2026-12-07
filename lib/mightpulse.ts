@@ -66,6 +66,8 @@ export type ApiAlliance = {
   members?: ApiMember[];
   roster?: ApiMember[];
   fresh?: boolean;
+  cached_at?: number; // unix seconds: when the API's copy of this roster was taken
+  age_seconds?: number;
   members_fresh?: number;
   members_pending?: number;
 };

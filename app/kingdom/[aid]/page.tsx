@@ -1,14 +1,15 @@
 // One of the other top alliances in the kingdom: its hourly basic roster (no hero/gear profiles),
 // power trend, members and who joined or left.
 import { Suspense } from "react";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { getWatchDashboard } from "@/lib/stats";
-import { TRACKED_AIDS, WATCH_TOP } from "@/lib/config";
+import { tagOfAid, TRACKED_AIDS, WATCH_TOP } from "@/lib/config";
 import { fmt, when } from "@/lib/format";
 import { Columns, Empty, Note, PageHeader, Placeholder, Section, Stat, StatGrid } from "@/components/kit";
 import { Delta } from "@/components/Delta";
 import { TrendChart } from "@/components/TrendChart";
+import { ActiveHours } from "@/components/ActiveHours";
 import { GrowthDistribution } from "@/components/charts";
 import { MembersTable } from "@/components/MembersTable";
 import { DepartedTable } from "@/components/DepartedTable";
@@ -26,7 +27,9 @@ export default function WatchedAlliancePage({ params }: PageProps<"/kingdom/[aid
 async function Body({ params }: { params: PageProps<"/kingdom/[aid]">["params"] }) {
   const { aid: raw } = await params;
   const aid = Number(raw);
-  if (!Number.isSafeInteger(aid) || TRACKED_AIDS.has(aid)) notFound();
+  if (!Number.isSafeInteger(aid)) notFound();
+  // IXO and FLO have their own, fuller pages.
+  if (TRACKED_AIDS.has(aid)) redirect(`/${tagOfAid(aid)}`);
   await connection();
   const d = await getWatchDashboard(aid);
   const back = { href: "/kingdom", label: "Kingdom" };
@@ -88,6 +91,10 @@ async function Body({ params }: { params: PageProps<"/kingdom/[aid]">["params"] 
           <GrowthDistribution pct7={d.members.map((m) => m.pct7)} since={d.base7} />
         </Section>
       </Columns>
+
+      <Section title="Active hours" description="When members are on, by hour of the day.">
+        <ActiveHours pulse={d.pulse} />
+      </Section>
 
       <Section title="Members" flush>
         <MembersTable members={d.members} fileStem={`${(d.abbr ?? String(aid)).replace(/[^\w-]/g, "")}-${d.series.at(-1)!.date}`} />

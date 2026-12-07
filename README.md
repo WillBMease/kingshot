@@ -19,7 +19,10 @@ Live site: https://kingshot-two.vercel.app (Vercel). Data: Neon Postgres. Collec
   - combat readiness from full profiles (troop tier, VIP, defense heroes, gear, mastery, governor gear,
     kingdom leaderboard ranks), the kingdom alliance board and recent departures.
   Members show "Last grew": hours since their power last changed in the hourly rosters (any change
-  counts), with an "Idle 24h+" filter; the alliance power chart has a 48-hour view.
+  counts), with an "Idle 24h+" filter; the alliance power chart has a 48-hour view. "Active hours"
+  charts the share of members whose power changed in each hour of the day (last 7 days, in the
+  reader's time zone). Long insight lists fold after 6 names, and a mass rename around one word
+  (an alliance-wide joke name) is called out as a theme.
 - **`/[tag]/participation`**: one row per member with 7-day growth, days without growth, placements on
   the latest kingdom event boards, KvK prep points per day and flags. Filters, sorting and CSV export.
   Event and KvK boards only publish the top 100, so a blank cell means "below the board's last place",
@@ -58,7 +61,9 @@ overdue, red when the latest attempt failed).
 | Full profiles + event boards | 22:37 daily, retries 01:37 and 04:37 (`--if-missing`) | `snapshot.ts`, `events.ts` | ~1 per member + 1 per new event |
 
 `refresh.ts` takes the kingdom board and the basic roster (power, Town Center, kills, rank, name) of
-IXO, FLO and the other top 15 alliances by power, at 1 request per alliance. The daily `snapshot.ts`
+IXO, FLO and the other top 15 alliances by power, at 1 request per alliance. Each roster is stamped
+with the API copy's own time (`cached_at`), and a copy we already hold is skipped, so a repeated copy
+never looks like an hour in which nobody played. The daily `snapshot.ts`
 adds full hero/gear/troop profiles for IXO and FLO (1 request per member). Hourly detail is kept for 14
 days, then thinned to the last snapshot of each tracking day. The other top alliances are stored in
 `roster.watch_snapshots` / `roster.watch_members` and get their own page (`/kingdom/[aid]`, linked from

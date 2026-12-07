@@ -19,6 +19,21 @@ const dryRun = process.argv.includes("--dry-run");
 
 const roster = (aid: number) => apiGet<ApiAlliance>(`/alliances/${aid}?include=info,roster&wait=30`);
 
+/**
+ * When the roster is from: the API serves a cached copy (often several minutes old, sometimes the same
+ * copy two runs in a row), so stamp the snapshot with the copy's own time rather than ours. Returns
+ * null when we already hold a snapshot at least that new, since storing it again would read as an hour
+ * in which nobody's power changed.
+ */
+async function dataTime(pool: pg.Pool | null, a: ApiAlliance, fallback: string, latest: string): Promise<string | null> {
+  const at = a.cached_at ? new Date(Math.round(a.cached_at) * 1000).toISOString() : fallback;
+  if (!pool) return at;
+  const { rows: [r] } = await pool.query<{ last: string | null }>(latest, [a.alliance?.aid ?? null]);
+  return r?.last && new Date(r.last).getTime() >= new Date(at).getTime() - 60_000 ? null : at;
+}
+const LAST_OURS = "SELECT max(taken_at) AS last FROM roster.snapshots WHERE aid = $1";
+const LAST_WATCH = "SELECT max(taken_at) AS last FROM roster.watch_snapshots WHERE aid = $1";
+
 async function storeWatched(pool: pg.Pool, aid: number, a: ApiAlliance, takenAt: string): Promise<number> {
   const info = a.alliance ?? {};
   const members = mergeMembers(a);
@@ -105,7 +120,9 @@ async function run(): Promise<{ ok: boolean; message: string }> {
       const members = mergeMembers(data);
       if (int(data.alliance?.aid) !== t.aid) throw new Error(`asked for ${t.aid}, got ${data.alliance?.aid}`);
       if (!members.length) throw new Error("no members in the API response");
-      if (pool) await store(pool, t, data, members, boardRows, takenAt, "roster");
+      const at = await dataTime(pool, data, takenAt, LAST_OURS);
+      if (!at) { results.push(`${t.tag}: no newer data yet`); continue; }
+      if (pool) await store(pool, t, data, members, boardRows, at, "roster");
       results.push(`${t.tag}: ${members.length}`);
     } catch (err) {
       failed++;
@@ -118,7 +135,8 @@ async function run(): Promise<{ ok: boolean; message: string }> {
     try {
       const { data } = await roster(Number(w.aid));
       if (!mergeMembers(data).length) throw new Error("no members");
-      if (pool) await storeWatched(pool, Number(w.aid), data, takenAt);
+      const at = await dataTime(pool, data, takenAt, LAST_WATCH);
+      if (at && pool) await storeWatched(pool, Number(w.aid), data, at);
       watchedOk++;
     } catch (err) {
       failed++;

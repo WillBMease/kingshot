@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowDownRight, ArrowUpRight, Info, TriangleAlert, type LucideIcon } from "lucide-react";
+import { ArrowDownRight, ChevronDown, ArrowUpRight, Info, TriangleAlert, type LucideIcon } from "lucide-react";
 import type { Insight } from "@/lib/stats";
 import { cn } from "@/lib/utils";
 
@@ -22,19 +22,41 @@ export function Insights({ items }: { items: Insight[] }) {
             </h3>
             {it.detail && <p className="mt-1 pl-6 text-[13px] text-muted-foreground">{it.detail}</p>}
             {it.members && it.members.length > 0 && (
-              <ul className="mt-2 grid gap-0.5 pl-6 text-[13px]">
-                {it.members.map((m) => (
-                  <li key={`${m.uid}-${m.note}`} className="flex items-baseline gap-2">
-                    <Link href={`/member/${m.uid}`} className="min-w-0 truncate py-0.5 hover:underline hover:underline-offset-2">{m.name}</Link>
-                    <span aria-hidden className="min-w-4 flex-1 translate-y-[-3px] border-b border-dotted border-border" />
-                    {m.note && <span className="font-mono text-xs whitespace-nowrap text-muted-foreground">{m.note}</span>}
-                  </li>
-                ))}
-              </ul>
+              <>
+                <MemberList members={it.members.slice(0, SHOWN)} />
+                {it.members.length > SHOWN + 1 ? (
+                  // Long lists (a mass rename, a big roster shake-up) start folded so one finding can't
+                  // push the rest of the page off the screen.
+                  <details className="group">
+                    <summary className="mt-1 ml-6 inline-flex cursor-pointer list-none items-center gap-1 py-1 text-xs text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+                      <span className="group-open:hidden">{it.members.length - SHOWN} more</span>
+                      <span className="hidden group-open:inline">Show fewer</span>
+                      <ChevronDown aria-hidden className="size-3.5 group-open:rotate-180" />
+                    </summary>
+                    <MemberList members={it.members.slice(SHOWN)} className="mt-0" />
+                  </details>
+                ) : it.members.length > SHOWN && <MemberList members={it.members.slice(SHOWN)} className="mt-0" />}
+              </>
             )}
           </article>
         );
       })}
     </div>
+  );
+}
+
+const SHOWN = 6;
+
+function MemberList({ members, className }: { members: NonNullable<Insight["members"]>; className?: string }) {
+  return (
+    <ul className={cn("mt-2 grid gap-0.5 pl-6 text-[13px]", className)}>
+      {members.map((m) => (
+        <li key={`${m.uid}-${m.note}`} className="flex items-baseline gap-2">
+          <Link href={`/member/${m.uid}`} className="min-w-0 truncate py-0.5 hover:underline hover:underline-offset-2">{m.name}</Link>
+          <span aria-hidden className="min-w-4 flex-1 translate-y-[-3px] border-b border-dotted border-border" />
+          {m.note && <span className="font-mono text-xs whitespace-nowrap text-muted-foreground">{m.note}</span>}
+        </li>
+      ))}
+    </ul>
   );
 }

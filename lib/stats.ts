@@ -51,6 +51,8 @@ export type BoardStat = {
 };
 export type SeriesPoint = { date: string; power: number | null; count: number | null };
 export type HourPoint = { at: string; power: number | null; count: number | null };
+/** One hourly roster: how many members' power changed since the roster before it (a proxy for being online). */
+export type PulsePoint = { at: string; active: number; of: number };
 
 export type BreakdownRow = {
   key: string; label: string; count: number; power: number; share: number;
@@ -76,6 +78,7 @@ export type Dashboard = {
   abbr: string | null; // in-game tag in the latest snapshot (can differ from `tag`, our permanent name)
   aliases: AllianceAlias[]; // every tag/name combination seen, oldest first
   hourly: HourPoint[]; // alliance power at every snapshot in the last 48 hours
+  pulse: PulsePoint[]; // members active per hourly roster over the last week
   takenAt: string; firstAt: string; historyDays: number; ageHours: number;
   base7: string; base30: string;
   power: number | null; power7: number | null; count: number | null; powerRank: number | null;
@@ -272,6 +275,47 @@ function breakdowns(members: MemberStat[]): Breakdowns {
 const names = (ms: MemberStat[], note: (m: MemberStat) => string) =>
   ms.map((m) => ({ uid: m.uid, name: m.name, note: note(m) }));
 
+/** Fold case and accents so "Arizoña" and "ARIZONA" count as the same word. */
+const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+/**
+ * When many members rename at once around a shared word (an alliance joke or event theme, like
+ * everyone becoming "Arizona …"), find that word: the longest text of 4+ letters that appears in at
+ * least five new names (and a third of them) without being in the old name.
+ */
+export function nameTheme(pairs: [now: string, was: string][]): { text: string; count: number } | null {
+  if (pairs.length < 5) return null;
+  const counts = new Map<string, number>();
+  for (const [now, was] of pairs) {
+    const n = fold(now), w = fold(was), seen = new Set<string>();
+    for (let len = 4; len <= Math.min(16, n.length); len++)
+      for (let i = 0; i + len <= n.length; i++) {
+        const sub = n.slice(i, i + len);
+        if (!/^[\p{L}\p{N}][\p{L}\p{N} ]*[\p{L}\p{N}]$/u.test(sub) || w.includes(sub) || seen.has(sub)) continue;
+        seen.add(sub);
+        counts.set(sub, (counts.get(sub) ?? 0) + 1);
+      }
+  }
+  const need = Math.max(5, Math.ceil(pairs.length / 3));
+  // The most shared text, stretched to the longest variant most of those names still share
+  // ("Arizon" → "Arizona" even when a few wrote "Arizoñia").
+  const top = Math.max(0, ...counts.values());
+  if (top < need) return null;
+  let best: [string, number] = ["", 0];
+  for (const [sub, c] of counts)
+    if (c >= Math.max(need, top * 0.8) && (sub.length > best[0].length || (sub.length === best[0].length && c > best[1]))) best = [sub, c];
+  // Show it the way most people wrote it.
+  const spellings = new Map<string, number>();
+  for (const [now] of pairs) {
+    const at = fold(now).indexOf(best[0]);
+    if (at < 0) continue;
+    const raw = [...now.normalize("NFD")].filter((ch) => !/\p{M}/u.test(ch)).join("").slice(at, at + best[0].length);
+    spellings.set(raw, (spellings.get(raw) ?? 0) + 1);
+  }
+  const text = [...spellings].sort((a, b) => b[1] - a[1])[0]?.[0] ?? best[0];
+  return { text, count: best[1] };
+}
+
 function insights(d: Omit<Dashboard, "insights" | "breakdowns">, b: Breakdowns): Insight[] {
   const out: Insight[] = [];
   const ms = d.members;
@@ -331,9 +375,12 @@ function insights(d: Omit<Dashboard, "insights" | "breakdowns">, b: Breakdowns):
   }
 
   const renamed = ms.filter((m) => m.renamedFrom);
-  if (renamed.length)
+  if (renamed.length) {
+    const theme = nameTheme(renamed.map((m) => [m.name, m.renamedFrom!]));
     out.push({ tone: "info", title: `${renamed.length} name change${renamed.length === 1 ? "" : "s"} ${span}`,
+      detail: theme ? `${theme.count} of them added “${theme.text}” to their name, so it looks like an alliance-wide theme.` : undefined,
       members: names(renamed, (m) => `was ${m.renamedFrom}`) });
+  }
 
   const tcUps = ms.filter((m) => (m.tc30 ?? 0) > 0);
   if (tcUps.length)
@@ -394,16 +441,35 @@ type Source = {
 const ACTIVITY_DAYS = 7;
 
 /** Last time each member's power changed between consecutive hourly snapshots, and the window watched. */
-async function activity(src: Source, latestAt: string): Promise<{ from: string | null; changed: Map<number, string> }> {
+async function activity(src: Source, latestAt: string): Promise<{ from: string | null; changed: Map<number, string>; pulse: PulsePoint[] }> {
   const rows = await src.hourly(new Date(t(latestAt) - ACTIVITY_DAYS * DAY).toISOString());
   const changed = new Map<number, string>(), last = new Map<number, number | null>();
   let from: string | null = null;
-  for (const r of rows.sort((a, b) => t(a.taken_at) - t(b.taken_at))) {
-    from ??= r.taken_at;
-    if (last.has(r.uid) && last.get(r.uid) !== r.power) changed.set(r.uid, r.taken_at);
-    last.set(r.uid, r.power);
+  // Group by roster so each hour can be compared with the one before it.
+  const bySnap = new Map<string, { uid: number; power: number | null }[]>();
+  for (const r of rows) {
+    const k = new Date(r.taken_at).toISOString();
+    if (!bySnap.has(k)) bySnap.set(k, []);
+    bySnap.get(k)!.push(r);
   }
-  return { from, changed };
+  const pulse: PulsePoint[] = [];
+  let prevAt: number | null = null;
+  for (const at of [...bySnap.keys()].sort()) {
+    from ??= at;
+    let active = 0, of = 0;
+    for (const r of bySnap.get(at)!) {
+      if (last.has(r.uid)) {
+        of++;
+        if (last.get(r.uid) !== r.power) { active++; changed.set(r.uid, at); }
+      }
+      last.set(r.uid, r.power);
+    }
+    // A missed hour would lump two hours of changes together, so only count back-to-back rosters.
+    // A roster where nobody changed at all is the API repeating its previous copy, not a quiet hour.
+    if (prevAt != null && t(at) - prevAt <= 90 * 60_000 && active) pulse.push({ at, active, of });
+    prevAt = t(at);
+  }
+  return { from, changed, pulse };
 }
 
 export async function getDashboard(tag: string): Promise<Dashboard | null> {
@@ -592,7 +658,7 @@ async function buildDashboard(src: Source): Promise<Dashboard | null> {
   }
 
   const base: Omit<Dashboard, "insights" | "breakdowns"> = {
-    tag: latest.tag, aid: latest.aid, kid: latest.kid, name: latest.alliance_name, abbr: latest.abbr, aliases, hourly,
+    tag: latest.tag, aid: latest.aid, kid: latest.kid, name: latest.alliance_name, abbr: latest.abbr, aliases, hourly, pulse: act.pulse,
     takenAt: latest.taken_at, firstAt: first.taken_at, ageHours: (Date.now() - now) / 3_600_000,
     historyDays: Math.floor((now - t(first.taken_at)) / DAY),
     base7: day(b7.taken_at), base30: day(b30.taken_at),
