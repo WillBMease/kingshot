@@ -1,11 +1,11 @@
 import type { MemberProfile } from "@/lib/readiness";
 import { avatarSrc, fmt } from "@/lib/format";
 import { gearSummary, troopLabel, type TroopType } from "@/lib/profile";
-import { dayKey } from "@/lib/days";
 import { cn } from "@/lib/utils";
 import { Columns, Section, Subhead } from "./kit";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table";
-import { HeroCard } from "./HeroCard";
+import { HeroCard, RARITY, rarityOf } from "./HeroCard";
+import type { Hero } from "@/lib/profile";
 import { Avatar } from "./Avatar";
 import { EDGE, NUM, TH } from "./table-kit";
 
@@ -28,11 +28,12 @@ export function MemberProfileSections({ p }: { p: MemberProfile }) {
       <Section
         title="Arena defense heroes"
         description={<>
-          {g.red} of {g.pieces} gear pieces are Red · average enhancement +{g.avgEnh?.toFixed(0) ?? "–"} ·
-          average mastery {g.avgRefine?.toFixed(1) ?? "–"} · average exclusive Lv {g.avgExcl?.toFixed(1) ?? "–"}
+          Average enhancement +{g.avgEnh?.toFixed(0) ?? "–"} · average mastery {g.avgRefine?.toFixed(1) ?? "–"} ·
+          average exclusive Lv {g.avgExcl?.toFixed(1) ?? "–"}. Hover a piece for details.
         </>}
+        action={<RarityCounts heroes={p.heroes} />}
       >
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {p.heroes.map((h) => <HeroCard key={h.id} h={h} />)}
         </div>
       </Section>
@@ -111,35 +112,22 @@ export function MemberProfileSections({ p }: { p: MemberProfile }) {
         </Section>
       </Columns>
 
-      <Section title="Hero upgrades since tracking started" flush={p.changes.length > 0}>
-        {p.changes.length ? (
-          <Table className={EDGE}>
-            <TableHeader>
-              <TableRow>
-                <TableHead className={TH}>Hero</TableHead>
-                <TableHead className={TH}>What</TableHead>
-                <TableHead className={cn(TH, "text-right")}>From</TableHead>
-                <TableHead className={cn(TH, "text-right")}>To</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {p.changes.map((c, i) => (
-                <TableRow key={i}>
-                  <TableCell>{c.hero}</TableCell>
-                  <TableCell className="whitespace-normal">{c.what}</TableCell>
-                  <TableCell className={NUM}>{c.from}</TableCell>
-                  <TableCell className={NUM}>{c.to}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        ) : (
-          <p className="text-muted-foreground">
-            No hero, skill or gear changes since profiles were first tracked ({dayKey(p.firstAt)}).
-            Upgrades show up here as they happen.
-          </p>
-        )}
-      </Section>
     </>
+  );
+}
+
+/** How many of the lineup's gear pieces are each color, best first. */
+function RarityCounts({ heroes }: { heroes: Hero[] }) {
+  const counts = new Map<keyof typeof RARITY, number>();
+  for (const p of heroes.flatMap((h) => h.gear)) counts.set(rarityOf(p), (counts.get(rarityOf(p)) ?? 0) + 1);
+  return (
+    <div className="flex flex-wrap gap-2.5 text-xs text-muted-foreground">
+      {(Object.keys(RARITY) as (keyof typeof RARITY)[]).filter((k) => counts.get(k)).map((k) => (
+        <span key={k} className="inline-flex items-center gap-1.5">
+          <span className="size-2.5 rounded-[3px]" style={{ background: RARITY[k].color }} aria-hidden />
+          <span className="font-mono text-foreground">{counts.get(k)}</span> {RARITY[k].label}
+        </span>
+      ))}
+    </div>
   );
 }

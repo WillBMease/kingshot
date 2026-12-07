@@ -9,7 +9,7 @@ import {
 
 type Blob = { hash: string; data: unknown };
 
-async function blobs(hashes: (string | null)[]): Promise<Map<string, unknown>> {
+export async function blobs(hashes: (string | null)[]): Promise<Map<string, unknown>> {
   const want = [...new Set(hashes.filter((h): h is string => !!h))];
   if (!want.length) return new Map();
   const { rows } = await (await db()).query<Blob>("SELECT hash, data FROM roster.profile_blobs WHERE hash = ANY($1::text[])", [want]);
@@ -119,6 +119,30 @@ export type MemberProfile = {
   changes: HeroChange[];
 };
 
+/** Every hero, skill and gear change between two hero lineups. */
+export function heroDiff(oldHeroes: Hero[], heroes: Hero[]): HeroChange[] {
+  const changes: HeroChange[] = [];
+  for (const h of heroes) {
+    const o = oldHeroes.find((x) => x.id === h.id);
+    if (!o) { changes.push({ hero: h.name, what: "Added to lineup", from: "–", to: `Lv ${h.level}` }); continue; }
+    const cmp = (what: string, a: unknown, b: unknown, f = (v: unknown) => String(v ?? "–")) => {
+      if (a !== b) changes.push({ hero: h.name, what, from: f(a), to: f(b) });
+    };
+    cmp("Level", o.level, h.level);
+    cmp("Stars", o.stars, h.stars);
+    cmp("Exclusive gear", o.excl?.level, h.excl?.level, (v) => (v == null ? "–" : `Lv ${v}`));
+    for (const p of h.gear) {
+      const op = o.gear.find((x) => x.slot === p.slot);
+      cmp(`${p.slot} enhancement`, op?.enh, p.enh, (v) => (v == null ? "–" : `+${v}`));
+      cmp(`${p.slot} mastery`, op?.refine, p.refine);
+    }
+    h.skills.forEach((lv, i) => cmp(`Skill ${i + 1}`, o.skills[i], lv));
+  }
+  for (const o of oldHeroes) if (!heroes.some((h) => h.id === o.id))
+    changes.push({ hero: o.name, what: "Removed from lineup", from: `Lv ${o.level}`, to: "–" });
+  return changes;
+}
+
 /** Latest full profile for a member, plus what changed in their heroes since tracking began. */
 export async function getMemberProfile(uid: number): Promise<MemberProfile | null> {
   if (!Number.isSafeInteger(uid)) return null;
@@ -131,27 +155,7 @@ export async function getMemberProfile(uid: number): Promise<MemberProfile | nul
   const heroes = ((last.heroes_hash && data.get(last.heroes_hash)) || []) as Hero[];
   const oldHeroes = ((first.heroes_hash && data.get(first.heroes_hash)) || []) as Hero[];
 
-  const changes: HeroChange[] = [];
-  if (first !== last && first.heroes_hash !== last.heroes_hash) {
-    for (const h of heroes) {
-      const o = oldHeroes.find((x) => x.id === h.id);
-      if (!o) { changes.push({ hero: h.name, what: "Added to lineup", from: "–", to: `Lv ${h.level}` }); continue; }
-      const cmp = (what: string, a: unknown, b: unknown, f = (v: unknown) => String(v ?? "–")) => {
-        if (a !== b) changes.push({ hero: h.name, what, from: f(a), to: f(b) });
-      };
-      cmp("Level", o.level, h.level);
-      cmp("Stars", o.stars, h.stars);
-      cmp("Exclusive gear", o.excl?.level, h.excl?.level, (v) => (v == null ? "–" : `Lv ${v}`));
-      for (const p of h.gear) {
-        const op = o.gear.find((x) => x.slot === p.slot);
-        cmp(`${p.slot} enhancement`, op?.enh, p.enh, (v) => (v == null ? "–" : `+${v}`));
-        cmp(`${p.slot} mastery`, op?.refine, p.refine);
-      }
-      h.skills.forEach((lv, i) => cmp(`Skill ${i + 1}`, o.skills[i], lv));
-    }
-    for (const o of oldHeroes) if (!heroes.some((h) => h.id === o.id))
-      changes.push({ hero: o.name, what: "Removed from lineup", from: `Lv ${o.level}`, to: "–" });
-  }
+  const changes = first !== last && first.heroes_hash !== last.heroes_hash ? heroDiff(oldHeroes, heroes) : [];
 
   const boards = (last.ranks?.boards ?? []).map((b) => ({
     ...b, was: first !== last ? first.ranks?.boards.find((x) => x.type === b.type)?.rank ?? null : null,

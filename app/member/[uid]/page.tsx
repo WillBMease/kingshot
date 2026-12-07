@@ -19,6 +19,8 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EDGE, NUM, TH } from "@/components/table-kit";
 import { ShowMore } from "@/components/ShowMore";
+import { PlayerTimeline } from "@/components/PlayerTimeline";
+import { getTimeline } from "@/lib/timeline";
 
 
 export default function MemberPage({ params }: PageProps<"/member/[uid]">) {
@@ -37,6 +39,7 @@ async function Member({ params }: { params: PageProps<"/member/[uid]">["params"]
     getMemberHistory(id), getMemberProfile(id),
     Number.isSafeInteger(id) ? getMemberActivity(id) : null, listEvents()]);
   if (!m) notFound();
+  const timeline = await getTimeline(id, m);
 
   const pts = m.history.filter((h) => h.power != null);
   const firstPt = pts[0], lastPt = pts[pts.length - 1];
@@ -111,21 +114,7 @@ async function Member({ params }: { params: PageProps<"/member/[uid]">["params"]
         />
       </Section>
 
-      {m.names.length > 1 && (
-        <Section title="Names" description="Every name seen in the daily snapshots, newest first.">
-          <ul className="grid gap-1 text-sm">
-            {[...m.names].reverse().map((n, i) => (
-              <li key={`${n.name}-${n.from}`} className="flex items-baseline gap-2">
-                <span className={cn("min-w-0 truncate", i === 0 && "font-semibold")}>{n.name}</span>
-                <span aria-hidden className="min-w-4 flex-1 translate-y-[-3px] border-b border-dotted border-border" />
-                <span className="font-mono text-xs whitespace-nowrap text-muted-foreground">
-                  {n.from === n.to ? n.from : `${n.from} – ${i === 0 && cur ? "now" : n.to}`}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </Section>
-      )}
+      <PlayerTimeline events={timeline} since={m.history[0]?.date ?? null} />
 
       {activity && <MemberActivity a={activity} eventCount={events.length} />}
 

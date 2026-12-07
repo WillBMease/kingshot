@@ -1,68 +1,89 @@
+import type { CSSProperties } from "react";
+import { Footprints, Hand, HardHat, Shirt, Swords, type LucideIcon } from "lucide-react";
 import type { GearPiece, Hero } from "@/lib/profile";
 import { avatarSrc } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Avatar } from "./Avatar";
 
-// In-game gear quality colours.
-const QUALITY = {
-  red: "text-[#f07167]",
-  mythic: "text-[#e9b949]",
-  epic: "text-[#b388eb]",
-  blue: "text-[#6aa9ff]",
-  green: "text-[#6fcf97]",
-  other: "text-muted-foreground",
+// In-game gear rarity colors: grey, green, blue, purple, gold, red.
+export const RARITY = {
+  red: { color: "#f0605a", label: "Red" },
+  gold: { color: "#e9b949", label: "Gold" },
+  purple: { color: "#b388eb", label: "Purple" },
+  blue: { color: "#5fa2ff", label: "Blue" },
+  green: { color: "#6fcf97", label: "Green" },
+  grey: { color: "#9a9aa3", label: "Grey" },
 } as const;
+type Rarity = keyof typeof RARITY;
 
-/** Gear quality chip: the label carries the meaning, the color just reinforces it. */
-export function GearChip({ p }: { p: GearPiece }) {
-  // API quality keys → the in-game color names players know (legendary is shown in game as Red).
-  const q: keyof typeof QUALITY = p.red || p.quality === "legendary" ? "red"
-    : p.quality === "mythic" ? "mythic" : p.quality === "epic" ? "epic"
-    : p.quality === "rare" ? "blue" : p.quality === "uncommon" ? "green" : "other";
-  const label = p.red ? "Red" : p.label?.replace(/ Gear$/, "") ?? p.quality ?? "?";
+/** API quality keys → the colors players know (mythic is gold; 101+ enhancement is red). */
+export function rarityOf(p: GearPiece): Rarity {
+  if (p.red || p.quality === "legendary") return "red";
+  return p.quality === "mythic" ? "gold" : p.quality === "epic" ? "purple" : p.quality === "rare" ? "blue"
+    : p.quality === "uncommon" ? "green" : "grey";
+}
+
+const SLOT: Record<string, LucideIcon> = { Helmet: HardHat, Gloves: Hand, Armor: Shirt, Boots: Footprints };
+
+/** A square gear tile tinted by rarity: slot icon, +enhancement and mastery level. */
+function Tile({ rarity, icon: Icon, top, bottom, title }: {
+  rarity: Rarity; icon: LucideIcon; top: string | null; bottom: string | null; title: string;
+}) {
+  const c = RARITY[rarity].color;
   return (
-    <span className={cn("inline-block rounded-[5px] border border-current px-1.5 text-[11.5px] font-semibold whitespace-nowrap", QUALITY[q])}>
-      {label}
-    </span>
+    <div title={title} style={{ "--q": c } as CSSProperties}
+      className={cn(
+        "relative flex aspect-square min-w-0 flex-col items-center justify-center overflow-hidden rounded-md border",
+        "border-[color-mix(in_oklab,var(--q)_55%,transparent)]",
+        "bg-[radial-gradient(circle_at_50%_28%,color-mix(in_oklab,var(--q)_42%,transparent),color-mix(in_oklab,var(--q)_10%,var(--well))_72%)]",
+        "shadow-[inset_0_1px_0_color-mix(in_oklab,var(--q)_35%,transparent),inset_0_-10px_14px_-8px_rgb(0_0_0/0.55)]",
+        rarity === "red" && "ring-1 ring-[color-mix(in_oklab,var(--q)_45%,transparent)]",
+      )}>
+      {top && (
+        <span className="absolute top-0.5 right-1 font-mono text-[11px] font-bold text-white [text-shadow:0_1px_2px_rgb(0_0_0/0.8)]">{top}</span>
+      )}
+      <Icon className="size-[42%] text-[color-mix(in_oklab,var(--q)_70%,white)] drop-shadow-[0_1px_2px_rgb(0_0_0/0.7)]" strokeWidth={1.75} aria-hidden />
+      {bottom && (
+        <span className="absolute inset-x-0 bottom-0 bg-black/45 text-center font-mono text-[10.5px] leading-[16px] font-semibold text-white/90">{bottom}</span>
+      )}
+    </div>
   );
 }
 
 export function HeroCard({ h }: { h: Hero }) {
+  const pieces = ["Helmet", "Gloves", "Armor", "Boots"].map((slot) => h.gear.find((g) => g.slot === slot) ?? null);
   return (
     <article className="rounded-lg border bg-well p-3">
-      <header className="mb-2 flex items-center gap-2.5">
+      <header className="mb-3 flex items-center gap-2.5">
         <Avatar src={avatarSrc(h.icon)} name={h.name} size={44} />
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <div className="truncate font-semibold">{h.name}</div>
           <div className="text-[12.5px] text-muted-foreground">
             <span className="tracking-[1px] text-brand" title={h.starLabel ?? undefined}>{"★".repeat(h.stars ?? 0)}</span> · Lv {h.level ?? "–"}
           </div>
         </div>
+        <div className="flex-none text-right text-[11px] text-muted-foreground" title="Skill levels">
+          <div className="tracking-wider uppercase">Skills</div>
+          <div className="font-mono text-[12.5px] text-foreground">{h.skills.length ? h.skills.join("/") : "–"}</div>
+        </div>
       </header>
-      <dl className="mb-2 flex gap-4 text-[12.5px]">
-        <div>
-          <dt className="text-[11px] tracking-wider text-muted-foreground uppercase">Skills</dt>
-          <dd className="font-mono">{h.skills.length ? h.skills.join(" / ") : "–"}</dd>
-        </div>
-        <div>
-          <dt className="text-[11px] tracking-wider text-muted-foreground uppercase">Exclusive</dt>
-          <dd className="font-mono" title={h.excl ? `${h.excl.name}${h.excl.attrs.length ? ": " + h.excl.attrs.join(", ") : ""}` : undefined}>
-            {h.excl ? `Lv ${h.excl.level}` : "none"}
-          </dd>
-        </div>
-      </dl>
-      <table className="w-full text-[12.5px]">
-        <tbody>
-          {h.gear.map((p) => (
-            <tr key={p.slot} title={`${p.name}${p.troop ? ` (${p.troop})` : ""}`} className="border-b border-grid last:border-0">
-              <td className="px-1 py-[3px]">{p.slot}</td>
-              <td className="px-1 py-[3px] text-right font-mono whitespace-nowrap">+{p.enh ?? 0}</td>
-              <td className="px-1 py-[3px] text-right font-mono whitespace-nowrap" title="Mastery forging level">M{p.refine ?? 0}</td>
-              <td className="px-1 py-[3px] text-right"><GearChip p={p} /></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="grid grid-cols-5 gap-2">
+        {pieces.map((p, i) => p ? (
+          <Tile key={p.slot} rarity={rarityOf(p)} icon={SLOT[p.slot] ?? Shirt}
+            top={p.enh ? `+${p.enh}` : null} bottom={`M${p.refine ?? 0}`}
+            title={`${p.name} (${p.slot}) · ${p.red ? "Red" : p.label ?? p.quality ?? "?"} · +${p.enh ?? 0} · mastery ${p.refine ?? 0}${p.troop ? ` · ${p.troop}` : ""}`} />
+        ) : (
+          <div key={i} className="aspect-square rounded-md border border-dashed" title="Empty slot" />
+        ))}
+        {h.excl ? (
+          <Tile rarity="gold" icon={Swords} top={null} bottom={`Lv ${h.excl.level ?? "–"}`}
+            title={`${h.excl.name} (exclusive)${h.excl.attrs.length ? ": " + h.excl.attrs.join(", ") : ""}`} />
+        ) : (
+          <div className="flex aspect-square items-center justify-center rounded-md border border-dashed text-muted-foreground/60" title="No exclusive gear">
+            <Swords className="size-4" aria-hidden />
+          </div>
+        )}
+      </div>
     </article>
   );
 }
