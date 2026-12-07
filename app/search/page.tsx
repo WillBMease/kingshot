@@ -4,7 +4,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Search } from "lucide-react";
 import { searchPlayers } from "@/lib/search";
-import { NO_ALLIANCE, WATCH_TOP } from "@/lib/config";
+import { CENSUS_TOP, NO_ALLIANCE } from "@/lib/config";
 import { fmt, when } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Empty, PageHeader, Placeholder, Section } from "@/components/kit";
@@ -17,7 +17,7 @@ export const metadata = { title: "Search" };
 export default function SearchPage({ searchParams }: PageProps<"/search">) {
   return (
     <>
-      <PageHeader title="Find a player" sub={<>Anyone seen in [IXO], [FLO] or the top {WATCH_TOP} alliances, by current or old name, governor ID or player ID.</>} />
+      <PageHeader title="Find a player" sub={<>Anyone seen in [IXO], [FLO] or the top {CENSUS_TOP} alliances, by current or old name, governor ID or player ID.</>} />
       <Suspense fallback={<Placeholder className="h-14" />}>
         <Results searchParams={searchParams} />
       </Suspense>

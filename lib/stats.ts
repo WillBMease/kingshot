@@ -79,6 +79,7 @@ export type Dashboard = {
   aliases: AllianceAlias[]; // every tag/name combination seen, oldest first
   hourly: HourPoint[]; // alliance power at every snapshot in the last 48 hours
   pulse: PulsePoint[]; // members active per hourly roster over the last week
+  cadence: "hourly" | "daily"; // how often this alliance's roster is checked (daily: the census)
   takenAt: string; firstAt: string; historyDays: number; ageHours: number;
   base7: string; base30: string;
   power: number | null; power7: number | null; count: number | null; powerRank: number | null;
@@ -436,6 +437,7 @@ type Source = {
   totals: (since: string) => Promise<HourPoint[]>;
   /** Every snapshot (hourly included) of this alliance since `since`: uid, time, power. */
   hourly: (since: string) => Promise<{ uid: number; taken_at: string; power: number | null }[]>;
+  cadence: "hourly" | "daily";
 };
 
 const ACTIVITY_DAYS = 7;
@@ -476,7 +478,7 @@ export async function getDashboard(tag: string): Promise<Dashboard | null> {
   const a = findAlliance(tag);
   if (!a) return null;
   return buildDashboard({
-    key: a.tag, aid: a.aid, snaps: await dailySnapshots(a.tag), members: membersBySnapshot,
+    key: a.tag, aid: a.aid, snaps: await dailySnapshots(a.tag), members: membersBySnapshot, cadence: "hourly",
     isHere: (p) => p.tag === a.tag,
     totals: async (since) => (await (await db()).query<HourPoint>(
       "SELECT taken_at AS at, alliance_power AS power, member_count AS count FROM roster.snapshots WHERE tag = $1 AND taken_at >= $2 ORDER BY taken_at",
@@ -500,12 +502,14 @@ export async function getWatchDashboard(aid: number): Promise<Dashboard | null> 
   }));
   return buildDashboard({
     key, aid, snaps, members: watchMembersBySnapshot, isHere: (p) => !p.tag && p.aid === aid,
+    cadence: watch.at(-1)!.kind,
     totals: async (since) => (await (await db()).query<HourPoint>(
       "SELECT taken_at AS at, power, member_count AS count FROM roster.watch_snapshots WHERE aid = $1 AND taken_at >= $2 ORDER BY taken_at",
       [aid, since])).rows,
     hourly: async (since) => (await (await db()).query<{ uid: number; taken_at: string; power: number | null }>(
+      // Only hourly rosters say anything about when members were active.
       `SELECT m.uid, s.taken_at, m.power FROM roster.watch_members m JOIN roster.watch_snapshots s ON s.id = m.snapshot_id
-       WHERE s.aid = $1 AND s.taken_at >= $2`, [aid, since])).rows,
+       WHERE s.aid = $1 AND s.taken_at >= $2 AND s.kind = 'hourly'`, [aid, since])).rows,
   });
 }
 
@@ -658,7 +662,7 @@ async function buildDashboard(src: Source): Promise<Dashboard | null> {
   }
 
   const base: Omit<Dashboard, "insights" | "breakdowns"> = {
-    tag: latest.tag, aid: latest.aid, kid: latest.kid, name: latest.alliance_name, abbr: latest.abbr, aliases, hourly, pulse: act.pulse,
+    tag: latest.tag, aid: latest.aid, kid: latest.kid, name: latest.alliance_name, abbr: latest.abbr, aliases, hourly, pulse: act.pulse, cadence: src.cadence,
     takenAt: latest.taken_at, firstAt: first.taken_at, ageHours: (Date.now() - now) / 3_600_000,
     historyDays: Math.floor((now - t(first.taken_at)) / DAY),
     base7: day(b7.taken_at), base30: day(b30.taken_at),

@@ -33,7 +33,7 @@ Live site: https://kingshot-two.vercel.app (Vercel). Data: Neon Postgres. Collec
   hero/gear upgrades since tracking started.
 - **`/kingdom`**: the top 30 alliances with power, 1d/7d growth, share of the top 30, the gap to IXO
   and a trend line each (from the board stored with every snapshot).
-- **`/kingdom/[aid]`**: one of the other top 15 alliances (hourly basic roster): power trend, members,
+- **`/kingdom/[aid]`**: any other alliance in the top 100 (hourly basic roster for the top 15, daily below): power trend, members,
   who joined and left.
 - **`/moves`**: who joined, left or switched alliances among IXO, FLO and the top 15, with each alliance's
   net flow over 14 days. Built from `roster.roster_changes`, which every roster refresh fills by comparing
@@ -63,7 +63,11 @@ overdue, red when the latest attempt failed).
 `refresh.ts` takes the kingdom board and the basic roster (power, Town Center, kills, rank, name) of
 IXO, FLO and the other top 15 alliances by power, at 1 request per alliance. Each roster is stamped
 with the API copy's own time (`cached_at`), and a copy we already hold is skipped, so a repeated copy
-never looks like an hour in which nobody played. The daily `snapshot.ts`
+never looks like an hour in which nobody played. Once per tracking day the same job takes a census:
+the basic roster of every other alliance ranked 16–100 (`CENSUS_TOP`; about 85 requests and 3,100
+players, stored without avatars as `kind = 'daily'` rows in the watch tables, about 0.5 MB a day,
+thinned to one roster per week after 90 days). That makes nearly every active player searchable and
+followable; `--census` forces it. The daily `snapshot.ts`
 adds full hero/gear/troop profiles for IXO and FLO (1 request per member). Hourly detail is kept for 14
 days, then thinned to the last snapshot of each tracking day. The other top alliances are stored in
 `roster.watch_snapshots` / `roster.watch_members` and get their own page (`/kingdom/[aid]`, linked from

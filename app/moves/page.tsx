@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
 import { getMoves } from "@/lib/moves";
-import { WATCH_TOP } from "@/lib/config";
+import { CENSUS_TOP } from "@/lib/config";
 import { fmt } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { PageHeader, Placeholder, Section } from "@/components/kit";
@@ -17,7 +17,7 @@ export const metadata = { title: "Moves" };
 export default function MovesPage() {
   return (
     <>
-      <PageHeader title="Moves" sub={<>Who joined, left or switched alliances among [IXO], [FLO] and the top {WATCH_TOP} alliances, from the hourly rosters.</>} />
+      <PageHeader title="Moves" sub={<>Who joined, left or switched alliances among [IXO], [FLO] and the top {CENSUS_TOP} alliances, from the hourly and daily rosters.</>} />
       <Suspense fallback={<><Placeholder /><Placeholder className="h-96" /></>}>
         <Body />
       </Suspense>

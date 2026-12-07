@@ -25,6 +25,12 @@ export const TRACKED_AIDS = new Set(ALLIANCES.map((a) => a.aid));
 
 /** The other alliances in the top WATCH_TOP by power get hourly basic rosters too (scripts/refresh.ts). */
 export const WATCH_TOP = 15;
+/**
+ * Alliances ranked below WATCH_TOP down to CENSUS_TOP get one basic roster a day (main metrics only:
+ * power, Town Center, kills, rank, name), so nearly every active player in the kingdom is findable.
+ * 100 is as deep as the kingdom board goes.
+ */
+export const CENSUS_TOP = 100;
 
 /** Our tag for a tracked alliance id, or undefined for anyone else. */
 export function tagOfAid(aid: number | null | undefined): string | undefined {

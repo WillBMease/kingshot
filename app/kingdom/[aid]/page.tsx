@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { getWatchDashboard } from "@/lib/stats";
-import { tagOfAid, TRACKED_AIDS, WATCH_TOP } from "@/lib/config";
+import { CENSUS_TOP, tagOfAid, TRACKED_AIDS, WATCH_TOP } from "@/lib/config";
 import { fmt, when } from "@/lib/format";
 import { Columns, Empty, Note, PageHeader, Placeholder, Section, Stat, StatGrid } from "@/components/kit";
 import { Delta } from "@/components/Delta";
@@ -38,7 +38,8 @@ async function Body({ params }: { params: PageProps<"/kingdom/[aid]">["params"] 
       <>
         <PageHeader title="Alliance" back={back} />
         <Empty card>
-          No roster for this alliance yet. The top {WATCH_TOP} alliances by power are refreshed every hour.
+          No roster for this alliance yet. The top {WATCH_TOP} alliances by power are checked every hour, and
+          the rest of the top {CENSUS_TOP} once a day.
         </Empty>
       </>
     );
@@ -69,9 +70,12 @@ async function Body({ params }: { params: PageProps<"/kingdom/[aid]">["params"] 
       />
 
       <Note>
-        One of the top {WATCH_TOP} alliances in the kingdom. Its roster (power, Town Center, kills, rank) is
-        refreshed every hour so members moving between alliances stay visible. Heroes and gear are only
-        collected for our own alliances.
+        {d.cadence === "hourly"
+          ? <>One of the top {WATCH_TOP} alliances in the kingdom. Its roster (power, Town Center, kills, rank) is
+            checked every hour so members moving between alliances stay visible.</>
+          : <>Outside the top {WATCH_TOP}, so its roster (power, Town Center, kills, rank) is checked once a day:
+            enough to follow growth and who comes and goes, but not when members are online.</>}{" "}
+        Heroes and gear are only collected for our own alliances.
       </Note>
 
       <StatGrid cols={4}>
@@ -81,7 +85,7 @@ async function Body({ params }: { params: PageProps<"/kingdom/[aid]">["params"] 
       <Columns>
         <Section title="Alliance power">
           <TrendChart
-            hourly={d.hourly.filter((h) => h.power != null).map((h) => ({ date: h.at, value: h.power!, note: h.count != null ? `${h.count} members` : undefined }))}
+            hourly={d.cadence === "daily" ? undefined : d.hourly.filter((h) => h.power != null).map((h) => ({ date: h.at, value: h.power!, note: h.count != null ? `${h.count} members` : undefined }))}
             label="Alliance power by day"
             emptyText="The trend line appears after the second day of tracking."
             points={d.series.filter((s) => s.power != null).map((s) => ({ date: s.date, value: s.power!, note: `${s.count} members` }))}
@@ -92,9 +96,11 @@ async function Body({ params }: { params: PageProps<"/kingdom/[aid]">["params"] 
         </Section>
       </Columns>
 
-      <Section title="Active hours" description="When members are on, by hour of the day.">
-        <ActiveHours pulse={d.pulse} />
-      </Section>
+      {d.cadence === "hourly" && (
+        <Section title="Active hours" description="When members are on, by hour of the day.">
+          <ActiveHours pulse={d.pulse} />
+        </Section>
+      )}
 
       <Section title="Members" flush>
         <MembersTable members={d.members} fileStem={`${(d.abbr ?? String(aid)).replace(/[^\w-]/g, "")}-${d.series.at(-1)!.date}`} />

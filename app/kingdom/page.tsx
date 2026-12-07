@@ -2,8 +2,8 @@ import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
 import type { Metadata } from "next";
-import { getKingdom, type KingdomAlliance } from "@/lib/kingdom";
-import { HOME, WATCH_TOP } from "@/lib/config";
+import { getCensusAlliances, getKingdom, type CensusAlliance, type KingdomAlliance } from "@/lib/kingdom";
+import { CENSUS_TOP, HOME, WATCH_TOP } from "@/lib/config";
 import { fmt, pct, when } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Delta, RankMove } from "@/components/Delta";
@@ -31,14 +31,15 @@ function Name({ a }: { a: KingdomAlliance }) {
       <span className="font-mono text-xs font-semibold">[{a.abbr}]</span> {a.name}
     </span>
   );
-  // Ours open their full dashboard; the other top alliances (hourly rosters) their own page.
-  const href = a.tracked ? `/${a.abbr}` : a.rank != null && a.rank <= WATCH_TOP ? `/kingdom/${a.aid}` : null;
+  // Ours open their full dashboard; every other alliance we hold rosters for (hourly for the top
+  // WATCH_TOP, daily down to CENSUS_TOP) its own page.
+  const href = a.tracked ? `/${a.abbr}` : a.rank != null && a.rank <= CENSUS_TOP ? `/kingdom/${a.aid}` : null;
   return href ? <Link href={href} className="hover:underline hover:underline-offset-2">{label}</Link> : label;
 }
 
 async function Body() {
   await connection();
-  const k = await getKingdom();
+  const [k, more] = await Promise.all([getKingdom(), getCensusAlliances(30)]);
   if (!k) return <Empty card>No kingdom board data yet. It&apos;s stored with each daily snapshot.</Empty>;
 
   const home = k.alliances.find((a) => a.home);
@@ -136,6 +137,48 @@ async function Body() {
           </Table>
         </ShowMore>
       </Section>
+
+      {more.length > 0 && (
+        <Section
+          flush
+          title={`Ranks 31–${CENSUS_TOP}`}
+          description={<>Rosters checked once a day (the top {WATCH_TOP} are checked hourly). Tap one for its members.</>}
+        >
+          <ShowMore rows={more.length} noun="alliances" wide={15}>
+            <Table className={EDGE}>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead className={cn(TH, "sticky left-0 z-10 bg-card")}><span className="inline-block w-9 pr-2 text-right">#</span>Alliance</TableHead>
+                  <TableHead className={cn(TH, "text-right")}>Members</TableHead>
+                  <TableHead className={cn(TH, "text-right")}>Power</TableHead>
+                  <TableHead className={cn(TH, "pr-4 text-right md:pr-2")}>7d</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {more.map((a) => <CensusRow key={a.aid} a={a} />)}
+              </TableBody>
+            </Table>
+          </ShowMore>
+        </Section>
+      )}
     </>
+  );
+}
+
+function CensusRow({ a }: { a: CensusAlliance }) {
+  return (
+    <TableRow className="border-grid">
+      <TableCell className="sticky left-0 z-10 bg-card font-medium">
+        <div className="flex max-w-44 items-center sm:max-w-none">
+          <span className="w-9 flex-none pr-2 text-right font-mono text-xs text-muted-foreground">{a.rank ?? "–"}</span>
+          <Link href={`/kingdom/${a.aid}`} className="block min-w-0 truncate hover:underline hover:underline-offset-2">
+            <span className="font-mono text-xs font-semibold">[{a.abbr ?? "?"}]</span> {a.name}
+          </Link>
+        </div>
+      </TableCell>
+      <TableCell className={NUM}>{a.members ?? "–"}</TableCell>
+      <TableCell className={NUM}>{fmt(a.power)}</TableCell>
+      <TableCell className={cn(NUM, "pr-4 md:pr-2")}><Delta value={a.d7} /></TableCell>
+    </TableRow>
   );
 }

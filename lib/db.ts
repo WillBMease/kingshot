@@ -81,6 +81,8 @@ CREATE TABLE IF NOT EXISTS roster.watch_snapshots (
   leader_name text
 );
 CREATE INDEX IF NOT EXISTS watch_snapshots_aid ON roster.watch_snapshots (aid, taken_at);
+-- 'hourly' for the top WATCH_TOP alliances, 'daily' for the census of the rest down to CENSUS_TOP.
+ALTER TABLE roster.watch_snapshots ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'hourly';
 CREATE TABLE IF NOT EXISTS roster.watch_members (
   snapshot_id bigint NOT NULL REFERENCES roster.watch_snapshots(id) ON DELETE CASCADE,
   uid bigint NOT NULL,
@@ -291,6 +293,7 @@ export type MemberRow = {
 export type WatchSnapshotRow = {
   id: number; taken_at: string; aid: number; abbr: string | null; name: string | null; power: number | null;
   member_count: number | null; power_rank: number | null; leader_name: string | null;
+  kind: "hourly" | "daily";
 };
 
 export type OutsideRow = {

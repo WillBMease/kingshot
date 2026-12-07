@@ -75,3 +75,29 @@ export async function getKingdom(): Promise<Kingdom | null> {
     total, total7, alliances,
   };
 }
+
+/** An alliance below the top 30, from its latest census (or hourly) roster. */
+export type CensusAlliance = {
+  aid: number; rank: number | null; abbr: string | null; name: string | null; power: number | null;
+  members: number | null; d7: number | null; at: string;
+};
+
+/** Alliances ranked below `below` that we hold rosters for (the daily census), by current rank. */
+export async function getCensusAlliances(below = 30): Promise<CensusAlliance[]> {
+  const { rows } = await (await db()).query<{
+    aid: string; power_rank: number | null; abbr: string | null; name: string | null; power: string | null;
+    member_count: number | null; taken_at: string; power7: string | null;
+  }>(
+    `WITH latest AS (
+       SELECT DISTINCT ON (aid) * FROM roster.watch_snapshots
+       WHERE taken_at > now() - interval '3 days' ORDER BY aid, taken_at DESC)
+     SELECT l.aid, l.power_rank, l.abbr, l.name, l.power, l.member_count, l.taken_at,
+       (SELECT w.power FROM roster.watch_snapshots w WHERE w.aid = l.aid AND w.taken_at <= l.taken_at - interval '6 days 12 hours'
+        ORDER BY w.taken_at DESC LIMIT 1) AS power7
+     FROM latest l WHERE l.power_rank > $1 ORDER BY l.power_rank`, [below]);
+  return rows.map((r) => ({
+    aid: Number(r.aid), rank: r.power_rank, abbr: r.abbr, name: r.name,
+    power: r.power == null ? null : Number(r.power), members: r.member_count, at: r.taken_at,
+    d7: r.power == null || r.power7 == null ? null : Number(r.power) - Number(r.power7),
+  }));
+}
