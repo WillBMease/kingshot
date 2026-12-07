@@ -64,8 +64,8 @@ const left = (iso: string | null | undefined, now: number) => {
 };
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
-export function KingdomMap({ data, tags, focus }: { data: MapData; tags: string[]; focus: number | null }) {
-  const [now] = useState(() => Date.now());
+/** now: the server's clock at render, so shield and burn counts match between server and browser. */
+export function KingdomMap({ data, tags, focus, now }: { data: MapData; tags: string[]; focus: number | null; now: number }) {
   const [tilted, setTilted] = useState(false);
   const [layers, setLayers] = useState({ others: true, outposts: true, territory: true, zones: true });
   const [hiddenTags, setHiddenTags] = useState<string[]>([]);

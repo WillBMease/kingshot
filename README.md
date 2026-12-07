@@ -39,12 +39,19 @@ Live site: https://kingshot-two.vercel.app (Vercel). Data: Neon Postgres. Collec
   and a trend line each (from the board stored with every snapshot).
 - **`/kingdom/[aid]`**: any other alliance in the top 100, with the same Overview, Members, Growth and
   Changes tabs (plus Activity for the top 15, whose rosters are hourly; the rest are checked daily).
-- **`/map`**: a zoomable map of the kingdom's 1200 × 1200 grid: every city in the top 100 alliances
-  (positions, shields and burns from `scripts/positions.ts`, every 6 hours, about 4,500 requests a pass
-  on the Mighty plan), alliance territories, the 74 outposts with owner, buff and protection state
+- **`/map`**: a zoomable map of the kingdom's 1200 × 1200 grid: every city we can find (positions,
+  shields and burns from `scripts/positions.ts`, every 6 hours on the Mighty plan), alliance territories, the 74 outposts with owner, buff and protection state
   (hourly, 1 request) and zone rings inferred from where the outposts sit. Flat or tilted (game-style
   diamond) view; click an alliance tag to highlight it. `?uid=` opens on a player; the City value on a
   player page links there. City moves seen by the position lookups show in every player's Timeline.
+- **Every player we can find**: MightPulse has no list of a kingdom's players, so `scripts/positions.ts`
+  finds them in the rosters we keep (IXO, FLO, the top 100 alliances) and on 18 player leaderboards, and
+  keeps each one in `roster.players` after that, even once they leave those alliances. Every lookup also
+  writes a row a day to `roster.player_days` (power, Town Center, kills, VIP, alliance, city), so
+  `/member/[uid]` and search work for any of them: a recruit from a small alliance or with none has the
+  same power chart, timeline and daily log as a member. Cities on the map are looked up every pass;
+  players with no city (removed after about 3 weeks inactive, or gone to another kingdom) once a day,
+  and after a month of misses once a week.
 - **`/moves`**: who joined, left or switched alliances among IXO, FLO and the top 15, with each alliance's
   net flow over 14 days. Built from `roster.roster_changes`, which every roster refresh fills by comparing
   with that alliance's previous roster.

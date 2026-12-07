@@ -146,7 +146,7 @@ export async function dailyWatchSnapshots(aid?: number): Promise<WatchSnapshotRo
  * A tracked roster beats anything else on the same day; otherwise the later sighting wins.
  * Only for `uids` (everyone if omitted). `days` is every day with a tracked snapshot.
  */
-export async function presence(uids?: number[]): Promise<{ days: string[]; snaps: SnapshotRow[]; by: Map<number, Map<string, Presence>> }> {
+export async function presence(uids?: number[], { lookups = false } = {}): Promise<{ days: string[]; snaps: SnapshotRow[]; by: Map<number, Map<string, Presence>> }> {
   const [snaps, watch] = await Promise.all([
     Promise.all(ALLIANCES.map((a) => dailySnapshots(a.tag))).then((x) => x.flat()),
     dailyWatchSnapshots(),
@@ -187,6 +187,20 @@ export async function presence(uids?: number[]): Promise<{ days: string[]; snaps
     put(r.uid, { power: r.power, tc: r.town_center_level, kills: r.kills, rank: tracked ? r.alliance_rank : null,
       name: r.nick_name, gid: r.governor_id, avatar: r.avatar_url, tag: tracked?.tag ?? null, aid: r.aid,
       outside: tracked ? null : r.alliance_abbr || (r.aid ? r.alliance_name : null) || NO_ALLIANCE, at: r.taken_at });
+  }
+  if (lookups && uids?.length) {
+    // The position pass's daily lookups (any player in the kingdom), only for days no roster covers.
+    const { rows } = await pool.query<{ uid: number; seen_at: string; governor_id: number | null; nick_name: string | null;
+      aid: number | null; abbr: string | null; alliance_name: string | null; alliance_rank: number | null; power: number | null;
+      town_center_level: number | null; kills: number | null; avatar_url: string | null }>(
+      "SELECT * FROM roster.player_days WHERE uid = ANY($1::bigint[]) ORDER BY seen_at", [uids]);
+    for (const r of rows) {
+      if (by.get(r.uid)?.has(day(r.seen_at))) continue;
+      const tracked = ALLIANCES.find((a) => a.aid === r.aid);
+      put(r.uid, { power: r.power, tc: r.town_center_level, kills: r.kills, rank: tracked ? r.alliance_rank : null,
+        name: r.nick_name, gid: r.governor_id, avatar: r.avatar_url, tag: tracked?.tag ?? null, aid: r.aid,
+        outside: tracked ? null : r.abbr || r.alliance_name || NO_ALLIANCE, at: r.seen_at });
+    }
   }
   const days = [...new Set(snaps.map((s) => day(s.taken_at)))].sort();
   return { days, snaps, by };
@@ -718,7 +732,7 @@ export type MemberHistory = {
  */
 export async function getMemberHistory(uid: number): Promise<MemberHistory | null> {
   if (!Number.isSafeInteger(uid)) return null;
-  const { days, snaps, by } = await presence([uid]);
+  const { days, snaps, by } = await presence([uid], { lookups: true });
   const mine = by.get(uid);
   if (!mine?.size) return null; // never seen in any roster we keep
   const known = [...mine.keys()].sort();

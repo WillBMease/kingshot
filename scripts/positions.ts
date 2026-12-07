@@ -1,6 +1,7 @@
-// Every 6 hours (GitHub Actions): look up the city position, shield and burn timers of everyone in the
-// tracked and top-100 alliances. About 4,500 API requests a pass (one per player, batched 50 at a time,
-// paced to 300 a minute), so it needs the Mighty plan's 30,000-a-day limit.
+// Every 6 hours (GitHub Actions): look up the city position, shield and burn timers and a daily history
+// row of every player we can find in the kingdom (see lib/positions.ts). One API request per player,
+// batched 50 at a time and paced to 300 a minute: about 3,000 a pass once players with no city drop to
+// a daily check, so it needs the Mighty plan's 30,000-a-day limit.
 //   node scripts/positions.ts             full pass
 //   node scripts/positions.ts --limit=100 just the first 100 players (a quick test)
 import { closeDb, db } from "../lib/db.ts";

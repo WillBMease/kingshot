@@ -19,7 +19,7 @@ export type MapOutpost = {
   state: string | null; ownerAid: number | null; ownerAbbr: string | null; ownerName: string | null;
   endTime: string | null; fetchedAt: string;
 };
-export type KingdomMap = { cities: MapCity[]; alliances: MapAlliance[]; outposts: MapOutpost[]; positionsAt: string | null };
+export type KingdomMap = { cities: MapCity[]; alliances: MapAlliance[]; outposts: MapOutpost[]; positionsAt: string | null; now: number /* server clock when read */ };
 
 const iso = (v: string | Date | null) => (v == null ? null : new Date(v).toISOString());
 const num = (v: string | number | null) => (v == null ? null : Number(v));
@@ -88,6 +88,7 @@ export async function getMap(): Promise<KingdomMap> {
   return {
     cities: [...cities.values()],
     alliances: [...alliances.values()],
+    now: Date.now(),
     positionsAt: all.length ? iso(all.reduce((a, b) => (a.seen_at > b.seen_at ? a : b)).seen_at) : null,
     outposts: outposts.map((o) => ({
       id: o.outpost_id, name: o.name ?? `Outpost ${o.outpost_id}`, level: o.level, x: o.x, y: o.y,

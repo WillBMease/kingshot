@@ -1,5 +1,6 @@
 // Find players by current or past name, governor id or player id, across every roster we keep:
-// IXO/FLO, the other top alliances, and the lookups of members who left.
+// IXO/FLO, the other top alliances, the lookups of members who left and the position pass's daily
+// lookups of everyone else we've found in the kingdom.
 import { db } from "./db.ts";
 import { NO_ALLIANCE, tagOfAid } from "./config.ts";
 import { avatarSrc } from "./format.ts";
@@ -26,7 +27,9 @@ export async function searchPlayers(raw: string, limit = 40): Promise<SearchHit[
     SELECT m.uid, m.nick_name, m.governor_id, m.power, m.avatar_url, s.taken_at, s.aid, s.abbr
       FROM roster.watch_members m JOIN roster.watch_snapshots s ON s.id = m.snapshot_id
     UNION ALL
-    SELECT uid, nick_name, governor_id, power, avatar_url, taken_at, aid, alliance_abbr FROM roster.outside_snapshots`;
+    SELECT uid, nick_name, governor_id, power, avatar_url, taken_at, aid, alliance_abbr FROM roster.outside_snapshots
+    UNION ALL
+    SELECT uid, nick_name, governor_id, power, avatar_url, seen_at, aid, abbr FROM roster.player_days`;
   // Players with any matching name or id, then everyone's latest sighting.
   const { rows: matches } = await pool.query<{ uid: number; names: string[] }>(
     `SELECT uid, array_agg(DISTINCT nick_name) AS names FROM (${sightings}) x

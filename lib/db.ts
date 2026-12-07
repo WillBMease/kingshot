@@ -161,6 +161,38 @@ CREATE TABLE IF NOT EXISTS roster.city_moves (
   from_x integer, from_y integer, to_x integer, to_y integer,
   PRIMARY KEY (uid, at)
 );
+-- Every player the position pass has found (rosters, kingdom leaderboards), kept after they leave the
+-- top alliances so they stay tracked. misses counts lookups in a row with no city on the map.
+CREATE TABLE IF NOT EXISTS roster.players (
+  uid bigint PRIMARY KEY,
+  source text,                    -- where we first found them: roster or board:<slug>
+  first_seen timestamptz NOT NULL DEFAULT now(),
+  last_checked timestamptz,
+  last_found timestamptz,         -- last lookup with a city on the map
+  misses integer NOT NULL DEFAULT 0
+);
+-- One row per player per tracking day from the position pass (the latest lookup that day): history
+-- for any player in the kingdom, including recruits outside the alliances whose rosters we keep.
+CREATE TABLE IF NOT EXISTS roster.player_days (
+  uid bigint NOT NULL,
+  day date NOT NULL,
+  seen_at timestamptz NOT NULL,
+  governor_id bigint,
+  nick_name text,
+  kid integer,
+  aid bigint,
+  abbr text,
+  alliance_name text,
+  alliance_rank integer,
+  power bigint,
+  town_center_level integer,
+  kills bigint,
+  vip integer,
+  x integer,
+  y integer,
+  avatar_url text,
+  PRIMARY KEY (uid, day)
+);
 -- The kingdom's 74 outposts, latest state only (refreshed hourly).
 CREATE TABLE IF NOT EXISTS roster.outposts (
   outpost_id integer PRIMARY KEY,
