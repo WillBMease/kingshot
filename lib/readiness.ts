@@ -3,8 +3,8 @@ import { db, type ProfileRow, type SnapshotRow } from "./db.ts";
 import { dayKey } from "./days.ts";
 import { avatarSrc } from "./format.ts";
 import {
-  bestTroop, gearSummary, troopLabel, troopScore,
-  type GovGearItem, type Hero, type Leaderboard, type Troops,
+  bestTroop, gearSummary, troopLabel, troopScore, unpackRanks,
+  type GovGearItem, type Hero, type Leaderboard, type Ranks, type Troops,
 } from "./profile.ts";
 
 type Blob = { hash: string; data: unknown };
@@ -14,6 +14,33 @@ export async function blobs(hashes: (string | null)[]): Promise<Map<string, unkn
   if (!want.length) return new Map();
   const { rows } = await (await db()).query<Blob>("SELECT hash, data FROM roster.profile_blobs WHERE hash = ANY($1::text[])", [want]);
   return new Map(rows.map((r) => [r.hash, r.data]));
+}
+
+/** Leaderboard names by type (stored once, see roster.board_names). */
+async function boardNames(): Promise<Map<number, string>> {
+  const { rows } = await (await db()).query<{ type: number; name: string }>("SELECT type, name FROM roster.board_names");
+  return new Map(rows.map((r) => [r.type, r.name]));
+}
+
+/** What a profile row holds, from either storage layout. */
+export type ProfileParts = {
+  heroes: Hero[]; gear: GovGearItem[] | null; troops: Troops | null; ranks: Ranks | null;
+  heroKey: string | null; // equal when the lineup is unchanged
+};
+
+/** Heroes, gear, troops and ranks for each profile row (troops blob and rank arrays, or the old JSON columns). */
+export async function profileParts(rows: ProfileRow[]): Promise<ProfileParts[]> {
+  const [data, names] = await Promise.all([
+    blobs(rows.flatMap((r) => [r.heroes_hash, r.gov_gear_hash, r.troops_hash])),
+    rows.some((r) => r.board_types?.length) ? boardNames() : Promise.resolve(new Map<number, string>()),
+  ]);
+  return rows.map((r) => ({
+    heroes: ((r.heroes_hash && data.get(r.heroes_hash)) || []) as Hero[],
+    gear: r.gov_gear_hash ? ((data.get(r.gov_gear_hash) as GovGearItem[] | undefined) ?? null) : null,
+    troops: r.troops_hash ? ((data.get(r.troops_hash) as Troops | undefined) ?? null) : r.troops,
+    ranks: unpackRanks(r, names) ?? r.ranks,
+    heroKey: r.heroes_hash,
+  }));
 }
 
 export type ReadinessRow = {
@@ -43,32 +70,32 @@ export async function getReadiness(tag: string): Promise<Readiness | null> {
      ORDER BY s.taken_at DESC LIMIT 1`, [tag]);
   if (!snap) return null;
   const { rows } = await pool.query<ProfileRow & { nick_name: string | null; power: number | null; alliance_rank: number | null; avatar_url: string | null }>(
-    `SELECT p.*, m.nick_name, m.power, m.alliance_rank, m.avatar_url
+    `SELECT p.*, m.nick_name, m.power, m.alliance_rank, COALESCE(av.avatar_url, m.avatar_url) AS avatar_url
      FROM roster.member_profiles p JOIN roster.member_snapshots m USING (snapshot_id, uid)
+     LEFT JOIN roster.avatars av ON av.uid = p.uid
      WHERE p.snapshot_id = $1`, [snap.id]);
   const { rows: [{ n: members }] } = await pool.query<{ n: number }>(
     "SELECT count(*)::int AS n FROM roster.member_snapshots WHERE snapshot_id = $1", [snap.id]);
-  const data = await blobs(rows.flatMap((r) => [r.heroes_hash, r.gov_gear_hash]));
+  const parts = await profileParts(rows);
 
-  const board = (r: ProfileRow, name: string) => r.ranks?.boards.find((b) => b.name === name)?.rank ?? null;
-  const out: ReadinessRow[] = rows.map((r) => {
-    const heroes = (r.heroes_hash ? data.get(r.heroes_hash) : []) as Hero[];
-    const gear = (r.gov_gear_hash ? data.get(r.gov_gear_hash) : null) as GovGearItem[] | null;
+  const board = (i: number, name: string) => parts[i].ranks?.boards.find((b) => b.name === name)?.rank ?? null;
+  const out: ReadinessRow[] = rows.map((r, i) => {
+    const { heroes, gear, troops } = parts[i];
     const g = gearSummary(heroes);
     return {
       uid: r.uid, name: r.nick_name ?? String(r.uid), avatar: avatarSrc(r.avatar_url), power: r.power, rank: r.alliance_rank,
-      vip: r.vip, troops: r.troops, troop: troopLabel(r.troops), troopScore: troopScore(bestTroop(r.troops)),
+      vip: r.vip, troops, troop: troopLabel(troops), troopScore: troopScore(bestTroop(troops)),
       heroes: heroes.map((h) => ({ name: h.name, icon: avatarSrc(h.icon), level: h.level, stars: h.stars, excl: h.excl?.level ?? null })),
       red: g.red, pieces: g.pieces, avgEnh: g.avgEnh, avgRefine: g.avgRefine, avgExcl: g.avgExcl,
       govGearHidden: r.gov_gear_hidden, govGearScore: gear ? gear.reduce((a, i) => a + (i.score ?? 0), 0) : null,
-      powerRank: board(r, "Personal Power"), killsRank: board(r, "Kill Count"),
+      powerRank: board(i, "Personal Power"), killsRank: board(i, "Kill Count"),
     };
   });
 
   // Which heroes the alliance fields in arena defense, and how developed they are.
   const usage = new Map<string, { icon: string | null; count: number; excl: number[]; enh: number[] }>();
-  for (const r of rows) {
-    for (const h of ((r.heroes_hash ? data.get(r.heroes_hash) : []) as Hero[])) {
+  for (const p of parts) {
+    for (const h of p.heroes) {
       const u = usage.get(h.name) ?? { icon: avatarSrc(h.icon), count: 0, excl: [], enh: [] };
       u.count++;
       u.excl.push(h.excl?.level ?? 0);
@@ -90,9 +117,9 @@ export async function getReadiness(tag: string): Promise<Readiness | null> {
   const troopTiers = [...tiers.entries()].sort((a, b) => b[1].score - a[1].score).map(([label, t]) => ({ label, count: t.count }));
 
   // How many members sit in the kingdom's top 10/50/100 on each leaderboard.
-  const boardNames = [...new Set(rows.flatMap((r) => r.ranks?.boards.map((b) => b.name) ?? []))];
-  const topSpots = boardNames.map((name) => {
-    const ranked = out.map((m, i) => ({ name: m.name, rank: rows[i].ranks?.boards.find((b) => b.name === name)?.rank ?? null }))
+  const allBoards = [...new Set(parts.flatMap((p) => p.ranks?.boards.map((b) => b.name) ?? []))];
+  const topSpots = allBoards.map((name) => {
+    const ranked = out.map((m, i) => ({ name: m.name, rank: board(i, name) }))
       .filter((x): x is { name: string; rank: number } => x.rank != null && x.rank > 0)
       .sort((a, b) => a.rank - b.rank);
     return {
@@ -152,21 +179,20 @@ export async function getMemberProfile(uid: number): Promise<MemberProfile | nul
      WHERE p.uid = $1 ORDER BY s.taken_at`, [uid]);
   if (!rows.length) return null;
   const first = rows[0], last = rows[rows.length - 1];
-  const data = await blobs([first.heroes_hash, last.heroes_hash, last.gov_gear_hash]);
-  const heroes = ((last.heroes_hash && data.get(last.heroes_hash)) || []) as Hero[];
-  const oldHeroes = ((first.heroes_hash && data.get(first.heroes_hash)) || []) as Hero[];
+  const [p0, p1] = await profileParts([first, last]);
+  const heroes = p1.heroes;
 
-  const changes = first !== last && first.heroes_hash !== last.heroes_hash ? heroDiff(oldHeroes, heroes) : [];
+  const changes = first !== last && p0.heroKey !== p1.heroKey ? heroDiff(p0.heroes, heroes) : [];
 
-  const boards = (last.ranks?.boards ?? []).map((b) => ({
-    ...b, was: first !== last ? first.ranks?.boards.find((x) => x.type === b.type)?.rank ?? null : null,
+  const boards = (p1.ranks?.boards ?? []).map((b) => ({
+    ...b, was: first !== last ? p0.ranks?.boards.find((x) => x.type === b.type)?.rank ?? null : null,
   }));
 
   return {
     takenAt: last.taken_at, firstAt: first.taken_at, tag: last.tag,
     uid, shieldUntil: last.shield_until ? new Date(last.shield_until).toISOString() : null,
-    vip: last.vip, troops: last.troops, coords: last.x != null && last.y != null ? [last.x, last.y] : null,
-    heroes, govGear: last.gov_gear_hash ? (data.get(last.gov_gear_hash) as GovGearItem[]) : null,
+    vip: last.vip, troops: p1.troops, coords: last.x != null && last.y != null ? [last.x, last.y] : null,
+    heroes, govGear: p1.gear,
     govGearHidden: last.gov_gear_hidden,
     boards, changes,
   };

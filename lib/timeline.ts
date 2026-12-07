@@ -3,8 +3,7 @@
 import { db, type ProfileRow } from "./db.ts";
 import { NO_ALLIANCE } from "./config.ts";
 import { dayKey } from "./days.ts";
-import type { Hero } from "./profile.ts";
-import { blobs, heroDiff } from "./readiness.ts";
+import { heroDiff, profileParts } from "./readiness.ts";
 import type { MemberHistory, MemberHistoryPoint } from "./stats.ts";
 
 export type TimelineKind =
@@ -56,18 +55,18 @@ export async function getTimeline(uid: number, m: MemberHistory): Promise<Timeli
   const { rows } = await (await db()).query<ProfileRow & { taken_at: string }>(
     `SELECT p.*, s.taken_at FROM roster.member_profiles p JOIN roster.snapshots s ON s.id = p.snapshot_id
      WHERE p.uid = $1 ORDER BY s.taken_at`, [uid]);
-  const heroBlobs = await blobs(rows.map((r) => r.heroes_hash));
+  const parts = await profileParts(rows);
   for (let i = 1; i < rows.length; i++) {
-    const a = rows[i - 1], b = rows[i];
+    const a = rows[i - 1], b = rows[i], pa = parts[i - 1], pb = parts[i];
     const date = dayKey(b.taken_at), since = dayKey(a.taken_at);
     if (a.x != null && b.x != null && (a.x !== b.x || a.y !== b.y))
       out.push({ date, since, kind: "city", parts: [`Moved city to X ${b.x}, Y ${b.y}`], details: [`was X ${a.x}, Y ${a.y}`] });
     if (a.vip != null && b.vip != null && b.vip > a.vip)
       out.push({ date, since, kind: "vip", parts: [`VIP ${b.vip}`], details: [`up from ${a.vip}`] });
-    if (a.heroes_hash && b.heroes_hash && a.heroes_hash !== b.heroes_hash) {
+    if (pa.heroKey && pb.heroKey && pa.heroKey !== pb.heroKey) {
       // Only real upgrades: a value that rose from a non-zero start. Gear moved between heroes or a
       // lineup swap shows up as drops and jumps from zero, so a hero with any drop counts as reshuffled.
-      const changes = heroDiff((heroBlobs.get(a.heroes_hash) ?? []) as Hero[], (heroBlobs.get(b.heroes_hash) ?? []) as Hero[]);
+      const changes = heroDiff(pa.heroes, pb.heroes);
       const n = (v: string) => { const x = v.match(/\d+/); return x ? Number(x[0]) : null; };
       const byHero = new Map<string, string[]>();
       const reshuffled = new Set<string>();

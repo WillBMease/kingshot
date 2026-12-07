@@ -193,6 +193,43 @@ CREATE TABLE IF NOT EXISTS roster.player_days (
   avatar_url text,
   PRIMARY KEY (uid, day)
 );
+-- Storage-saving layout (see lib/migrate.ts). Values that rarely change are kept once instead of on
+-- every history row: each player's latest avatar, identity and names, each alliance's tag and name,
+-- and leaderboard names. player_days keeps only the numbers, and only when something changed; its
+-- old text columns (nick_name, governor_id, kid, abbr, alliance_name, avatar_url) are no longer written.
+CREATE TABLE IF NOT EXISTS roster.migrations (name text PRIMARY KEY, done_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS roster.avatars (
+  uid bigint PRIMARY KEY,
+  avatar_url text NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE roster.players ADD COLUMN IF NOT EXISTS nick_name text;
+ALTER TABLE roster.players ADD COLUMN IF NOT EXISTS governor_id bigint;
+ALTER TABLE roster.players ADD COLUMN IF NOT EXISTS kid integer;
+-- Runs of days under one name, from the position pass (rosters keep their own names per row).
+CREATE TABLE IF NOT EXISTS roster.player_names (
+  uid bigint NOT NULL,
+  name text NOT NULL,
+  first_day date NOT NULL,
+  last_day date NOT NULL,
+  PRIMARY KEY (uid, first_day)
+);
+CREATE TABLE IF NOT EXISTS roster.alliance_names (
+  aid bigint PRIMARY KEY,
+  abbr text,
+  name text,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+-- Leaderboard ranks as parallel number arrays instead of JSON (names once, in board_names).
+CREATE TABLE IF NOT EXISTS roster.board_names (type smallint PRIMARY KEY, name text NOT NULL);
+ALTER TABLE roster.member_profiles ADD COLUMN IF NOT EXISTS board_types smallint[];
+ALTER TABLE roster.member_profiles ADD COLUMN IF NOT EXISTS board_ranks integer[];
+ALTER TABLE roster.member_profiles ADD COLUMN IF NOT EXISTS board_values bigint[];
+ALTER TABLE roster.member_profiles ADD COLUMN IF NOT EXISTS board_labels text[];
+-- Troops in profile_blobs too (a handful of distinct mixes). Hero lineups stay one blob each: a lineup
+-- is over 2 KB, so Postgres compresses it (about 4x), and heroes change too often for per-hero blobs to pay.
+ALTER TABLE roster.member_profiles DROP COLUMN IF EXISTS hero_hashes;
+ALTER TABLE roster.member_profiles ADD COLUMN IF NOT EXISTS troops_hash text;
 -- The kingdom's 74 outposts, latest state only (refreshed hourly).
 CREATE TABLE IF NOT EXISTS roster.outposts (
   outpost_id integer PRIMARY KEY,
@@ -397,11 +434,16 @@ export type ProfileRow = {
   y: number | null;
   heroes_hash: string | null;
   gov_gear_hash: string | null;
+  troops_hash: string | null;
   gov_gear_hidden: boolean | null;
   shield_until: string | null;
   burn_until: string | null;
-  troops: import("./profile.ts").Troops | null;
-  ranks: import("./profile.ts").Ranks | null;
+  troops: import("./profile.ts").Troops | null; // old format, before troops_hash
+  ranks: import("./profile.ts").Ranks | null; // old format, before the board_* arrays
+  board_types: number[] | null;
+  board_ranks: (number | null)[] | null;
+  board_values: (number | string | null)[] | null; // bigint[] arrives as strings
+  board_labels: (string | null)[] | null;
 };
 
 export type BoardRow = {
@@ -425,7 +467,8 @@ export function getPool(): pg.Pool {
 export async function db(): Promise<pg.Pool> {
   const pool = getPool();
   if (g.__rosterSchema !== SCHEMA) { g.__rosterSchema = SCHEMA; g.__rosterReady = undefined; }
-  g.__rosterReady ??= pool.query(SCHEMA).then(() => undefined, (err) => {
+  // Then the one-time data migrations (lib/migrate.ts; each runs once, under a lock).
+  g.__rosterReady ??= pool.query(SCHEMA).then(() => import("./migrate.ts")).then((m) => m.migrate(pool)).then(() => undefined, (err) => {
     g.__rosterReady = undefined; // retry next time, e.g. if Postgres wasn't up yet
     throw err;
   });

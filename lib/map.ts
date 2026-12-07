@@ -40,9 +40,10 @@ export async function getMap(): Promise<KingdomMap> {
             prof AS (SELECT DISTINCT ON (p.uid) p.uid, p.x, p.y, p.shield_until, p.burn_until, s.taken_at
                      FROM roster.member_profiles p JOIN roster.snapshots s ON s.id = p.snapshot_id
                      WHERE s.tag = ANY($1::text[]) AND p.x IS NOT NULL ORDER BY p.uid, s.taken_at DESC)
-       SELECT m.uid, m.nick_name, m.avatar_url, m.power, m.town_center_level, m.alliance_rank, n.tag, n.aid,
-              p.x, p.y, p.shield_until, p.burn_until, p.taken_at
-       FROM newest n JOIN roster.member_snapshots m ON m.snapshot_id = n.id LEFT JOIN prof p ON p.uid = m.uid`, [tags]),
+       SELECT m.uid, m.nick_name, COALESCE(av.avatar_url, m.avatar_url) AS avatar_url, m.power, m.town_center_level, m.alliance_rank,
+              n.tag, n.aid, p.x, p.y, p.shield_until, p.burn_until, p.taken_at
+       FROM newest n JOIN roster.member_snapshots m ON m.snapshot_id = n.id LEFT JOIN prof p ON p.uid = m.uid
+       LEFT JOIN roster.avatars av ON av.uid = m.uid`, [tags]),
     pool.query<{ aid: string; abbr: string | null; name: string | null; power: string | null; power_rank: number | null }>(
       `SELECT DISTINCT ON (aid) aid, abbr, name, power, power_rank FROM roster.watch_snapshots
        WHERE taken_at > now() - interval '3 days' ORDER BY aid, taken_at DESC`),

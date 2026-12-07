@@ -29,15 +29,23 @@ export async function searchPlayers(raw: string, limit = 40): Promise<SearchHit[
     UNION ALL
     SELECT uid, nick_name, governor_id, power, avatar_url, taken_at, aid, alliance_abbr FROM roster.outside_snapshots
     UNION ALL
-    SELECT uid, nick_name, governor_id, power, avatar_url, seen_at, aid, abbr FROM roster.player_days`;
+    SELECT d.uid, p.nick_name, p.governor_id, d.power, NULL, d.seen_at, d.aid, a.abbr
+      FROM roster.player_days d LEFT JOIN roster.players p USING (uid) LEFT JOIN roster.alliance_names a ON a.aid = d.aid`;
+  // Names to match: every sighting's, plus each name the position pass has seen (roster.player_names).
+  const names = `
+    SELECT uid, nick_name, governor_id FROM (${sightings}) s
+    UNION ALL SELECT uid, name, NULL FROM roster.player_names`;
   // Players with any matching name or id, then everyone's latest sighting.
   const { rows: matches } = await pool.query<{ uid: number; names: string[] }>(
-    `SELECT uid, array_agg(DISTINCT nick_name) AS names FROM (${sightings}) x
+    `SELECT uid, array_agg(DISTINCT nick_name) AS names FROM (${names}) x
      WHERE nick_name ILIKE $1 OR ($2::text IS NOT NULL AND (governor_id::text = $2 OR uid::text = $2))
      GROUP BY uid LIMIT $3`, [like, num, limit]);
   if (!matches.length) return [];
   const { rows: latest } = await pool.query<Row>(
-    `SELECT DISTINCT ON (uid) * FROM (${sightings}) x WHERE uid = ANY($1::bigint[]) ORDER BY uid, taken_at DESC`,
+    `SELECT DISTINCT ON (x.uid) x.uid, x.nick_name, x.governor_id, x.power, COALESCE(av.avatar_url, x.avatar_url) AS avatar_url,
+            x.taken_at, x.aid, x.abbr
+     FROM (${sightings}) x LEFT JOIN roster.avatars av ON av.uid = x.uid
+     WHERE x.uid = ANY($1::bigint[]) ORDER BY x.uid, x.taken_at DESC`,
     [matches.map((m) => m.uid)]);
   const lower = q.toLowerCase();
   return latest.map((r): SearchHit => {

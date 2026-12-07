@@ -5,6 +5,7 @@ import type pg from "pg";
 import { ALLIANCES } from "./config.ts";
 import { dayKey } from "./days.ts";
 import { apiGet } from "./mightpulse.ts";
+import { saveAvatars } from "./avatars.ts";
 
 const int = (v: unknown): number | null => {
   const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN;
@@ -75,8 +76,9 @@ export async function trackAway(pool: pg.Pool, { force = false } = {}): Promise<
        ON CONFLICT (uid, taken_at) DO NOTHING`,
       [now.toISOString(), ps.map((p) => int(p.uid)), ps.map((p) => int(p.governor_id ?? p.fid)), ps.map((p) => p.nick_name ?? null),
         ps.map((p) => int(p.power)), ps.map((p) => int(p.town_center_level)), ps.map((p) => int(p.kills)),
-        ps.map((p) => p.avatar_url ?? null), ps.map((p) => int(p.kid)), ps.map((p) => int(p.alliance?.aid) || null),
+        ps.map(() => null), ps.map((p) => int(p.kid)), ps.map((p) => int(p.alliance?.aid) || null),
         ps.map((p) => p.alliance?.abbr || null), ps.map((p) => p.alliance?.name || null), ps.map((p) => int(p.alliance?.rank))]);
+    await saveAvatars(pool, ps.map((p) => ({ uid: int(p.uid), avatar_url: p.avatar_url })));
     stored += found.length;
   }
   return `away members: looked up ${stored}${missing ? `, ${missing} not found` : ""}`;

@@ -1,5 +1,7 @@
 // The players directory: every player the position pass tracks (lib/positions.ts), with their latest
-// lookup and power change over the last 7 days, filtered and sorted for scouting recruits.
+// reading and power change over the last 7 days, filtered and sorted for scouting recruits. History
+// rows are only written when something changed, so "latest" is the newest row of anyone looked up in
+// the last 2 weeks, and a player whose newest row is older simply hasn't changed since.
 import { db } from "./db.ts";
 import { TRACKED_AIDS } from "./config.ts";
 import { avatarSrc } from "./format.ts";
@@ -37,17 +39,25 @@ const ORDER: Record<Sort, string> = {
 export async function getDirectory(f: PlayerFilter): Promise<Directory> {
   const pool = await db();
   const ours = [...TRACKED_AIDS];
-  // Latest reading from the last 2 weeks, and the earliest from the last 7 days for the change.
+  // Latest reading, and the reading as of 7 days ago (the newest row on or before then; for players
+  // first seen since, their earliest row) for the change.
   const recent = `
-    latest AS (SELECT DISTINCT ON (uid) * FROM roster.player_days WHERE day >= current_date - 14 ORDER BY uid, day DESC),
+    latest AS (SELECT DISTINCT ON (d.uid) d.uid, d.day, d.seen_at, d.aid, d.power, d.town_center_level, d.kills, d.x, d.y,
+                      p.nick_name, p.governor_id, a.abbr, av.avatar_url
+               FROM roster.player_days d JOIN roster.players p ON p.uid = d.uid AND p.last_checked >= now() - interval '14 days'
+               LEFT JOIN roster.alliance_names a ON a.aid = d.aid LEFT JOIN roster.avatars av ON av.uid = d.uid
+               ORDER BY d.uid, d.day DESC),
     base AS (SELECT DISTINCT ON (uid) uid, power AS p0, day AS d0 FROM roster.player_days
-             WHERE day >= current_date - 7 AND power IS NOT NULL ORDER BY uid, day)`;
+             WHERE day <= current_date - 7 AND power IS NOT NULL ORDER BY uid, day DESC),
+    early AS (SELECT DISTINCT ON (uid) uid, power AS p0, day AS d0 FROM roster.player_days
+             WHERE day > current_date - 7 AND power IS NOT NULL ORDER BY uid, day)`;
   const [{ rows }, { rows: [c] }] = await Promise.all([
     pool.query<Row>(
       `WITH ${recent}
        SELECT l.uid, l.governor_id, l.nick_name, l.avatar_url, l.aid, l.abbr, l.power, l.town_center_level, l.kills, l.x, l.y, l.seen_at,
-              CASE WHEN b.d0 < l.day THEN l.power - b.p0 END AS gain, (l.day - b.d0) AS gain_days, count(*) OVER () AS total
-       FROM latest l LEFT JOIN base b USING (uid)
+              CASE WHEN b.d0 IS NOT NULL THEN l.power - b.p0 WHEN e.d0 < l.day THEN l.power - e.p0 END AS gain,
+              LEAST(7, current_date - COALESCE(b.d0, e.d0)) AS gain_days, count(*) OVER () AS total
+       FROM latest l LEFT JOIN base b USING (uid) LEFT JOIN early e USING (uid)
        WHERE ($1 = 'all' OR ($1 = 'outside' AND (l.aid IS NULL OR NOT l.aid = ANY($2::bigint[]))) OR ($1 = 'free' AND l.aid IS NULL))
          AND ($3::int IS NULL OR l.town_center_level >= $3)
          AND ($4 OR l.x IS NOT NULL)

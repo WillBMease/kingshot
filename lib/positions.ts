@@ -10,12 +10,15 @@
 // at the end of the pass.
 //
 // Writes the latest position, shield and burn timers to roster.cities, each relocation to
-// roster.city_moves and one row per player per tracking day to roster.player_days.
+// roster.city_moves, and to roster.player_days a row of numbers per player per tracking day, only when
+// something changed (thinned to one a week after 90 days). Names, alliance tags and avatars are kept
+// once, in roster.players / player_names / alliance_names / avatars.
 import type pg from "pg";
 import { KID } from "./config.ts";
 import { int, isoTime } from "./collect.ts";
 import { dayKey } from "./days.ts";
 import { apiGet, type ApiBoard } from "./mightpulse.ts";
+import { saveAvatars } from "./avatars.ts";
 
 const BATCH = 50;
 /** Stay under the Mighty 360-per-minute limit with room for the hourly job: 6 batches (300) a minute. */
@@ -91,21 +94,50 @@ async function targets(pool: pg.Pool, boards: Map<number, string>): Promise<{ ui
 async function store(pool: pg.Pool, found: Found[]): Promise<number> {
   if (!found.length) return 0;
   const ps = found.map((f) => f.p);
+  const days = found.map((f) => dayKey(f.at));
+
+  // Things that rarely change, kept once: identity on roster.players, name runs, alliance tags, avatars.
   await pool.query(
-    `INSERT INTO roster.player_days (uid, day, seen_at, governor_id, nick_name, kid, aid, abbr, alliance_name, alliance_rank,
-       power, town_center_level, kills, vip, x, y, avatar_url)
-     SELECT * FROM unnest($1::bigint[], $2::date[], $3::timestamptz[], $4::bigint[], $5::text[], $6::int[], $7::bigint[], $8::text[],
-       $9::text[], $10::int[], $11::bigint[], $12::int[], $13::bigint[], $14::int[], $15::int[], $16::int[], $17::text[])
-     ON CONFLICT (uid, day) DO UPDATE SET seen_at = EXCLUDED.seen_at, governor_id = EXCLUDED.governor_id, nick_name = EXCLUDED.nick_name,
-       kid = EXCLUDED.kid, aid = EXCLUDED.aid, abbr = EXCLUDED.abbr, alliance_name = EXCLUDED.alliance_name,
-       alliance_rank = EXCLUDED.alliance_rank, power = EXCLUDED.power, town_center_level = EXCLUDED.town_center_level,
-       kills = EXCLUDED.kills, vip = EXCLUDED.vip, x = EXCLUDED.x, y = EXCLUDED.y, avatar_url = EXCLUDED.avatar_url
+    `UPDATE roster.players p SET nick_name = COALESCE(t.name, p.nick_name), governor_id = COALESCE(t.gid, p.governor_id), kid = COALESCE(t.kid, p.kid)
+     FROM unnest($1::bigint[], $2::text[], $3::bigint[], $4::int[]) AS t(uid, name, gid, kid) WHERE p.uid = t.uid`,
+    [found.map((f) => f.uid), ps.map((p) => p.nick_name ?? null), ps.map((p) => int(p.governor_id)), ps.map((p) => int(p.kid))]);
+  await pool.query(
+    `WITH inc AS (SELECT * FROM unnest($1::bigint[], $2::text[], $3::date[]) AS t(uid, name, day) WHERE name IS NOT NULL),
+     cur AS (SELECT DISTINCT ON (uid) uid, name, first_day FROM roster.player_names WHERE uid IN (SELECT uid FROM inc) ORDER BY uid, first_day DESC),
+     same AS (UPDATE roster.player_names n SET last_day = GREATEST(n.last_day, i.day)
+              FROM inc i JOIN cur c USING (uid) WHERE n.uid = c.uid AND n.first_day = c.first_day AND c.name = i.name RETURNING n.uid)
+     INSERT INTO roster.player_names (uid, name, first_day, last_day)
+     SELECT i.uid, i.name, i.day, i.day FROM inc i LEFT JOIN cur c USING (uid) WHERE c.uid IS NULL OR c.name <> i.name
+     ON CONFLICT (uid, first_day) DO UPDATE SET name = EXCLUDED.name, last_day = EXCLUDED.last_day`,
+    [found.map((f) => f.uid), ps.map((p) => p.nick_name ?? null), days]);
+  const alliances = new Map<number, ApiPlayer["alliance"]>();
+  for (const p of ps) { const aid = int(p.alliance?.aid); if (aid) alliances.set(aid, p.alliance); }
+  if (alliances.size) await pool.query(
+    `INSERT INTO roster.alliance_names (aid, abbr, name) SELECT * FROM unnest($1::bigint[], $2::text[], $3::text[])
+     ON CONFLICT (aid) DO UPDATE SET abbr = EXCLUDED.abbr, name = EXCLUDED.name, updated_at = now()
+     WHERE (roster.alliance_names.abbr, roster.alliance_names.name) IS DISTINCT FROM (EXCLUDED.abbr, EXCLUDED.name)`,
+    [[...alliances.keys()], [...alliances.values()].map((a) => a?.abbr || null), [...alliances.values()].map((a) => a?.name || null)]);
+  await saveAvatars(pool, found.map((f) => ({ uid: f.uid, avatar_url: f.p.avatar_url })));
+
+  // The numbers, one row per player per tracking day, and only when something changed since their
+  // last stored row (so players whose city is gone, or who didn't play, add nothing).
+  await pool.query(
+    `WITH inc AS (
+       SELECT * FROM unnest($1::bigint[], $2::date[], $3::timestamptz[], $4::bigint[], $5::int[], $6::bigint[], $7::int[],
+         $8::bigint[], $9::int[], $10::int[], $11::int[])
+         AS t(uid, day, seen_at, aid, alliance_rank, power, town_center_level, kills, vip, x, y)),
+     prev AS (SELECT DISTINCT ON (d.uid) d.* FROM roster.player_days d WHERE d.uid IN (SELECT uid FROM inc) ORDER BY d.uid, d.day DESC)
+     INSERT INTO roster.player_days (uid, day, seen_at, aid, alliance_rank, power, town_center_level, kills, vip, x, y)
+     SELECT i.* FROM inc i LEFT JOIN prev p USING (uid)
+     WHERE p.uid IS NULL OR (i.aid, i.alliance_rank, i.power, i.town_center_level, i.kills, i.vip, i.x, i.y)
+       IS DISTINCT FROM (p.aid, p.alliance_rank, p.power, p.town_center_level, p.kills, p.vip, p.x, p.y)
+     ON CONFLICT (uid, day) DO UPDATE SET seen_at = EXCLUDED.seen_at, aid = EXCLUDED.aid, alliance_rank = EXCLUDED.alliance_rank,
+       power = EXCLUDED.power, town_center_level = EXCLUDED.town_center_level, kills = EXCLUDED.kills, vip = EXCLUDED.vip,
+       x = EXCLUDED.x, y = EXCLUDED.y
      WHERE EXCLUDED.seen_at >= roster.player_days.seen_at`,
-    [found.map((f) => f.uid), found.map((f) => dayKey(f.at)), found.map((f) => f.at), ps.map((p) => int(p.governor_id)),
-      ps.map((p) => p.nick_name ?? null), ps.map((p) => int(p.kid)), ps.map((p) => int(p.alliance?.aid) || null),
-      ps.map((p) => p.alliance?.abbr || null), ps.map((p) => p.alliance?.name || null), ps.map((p) => int(p.alliance?.rank)),
-      ps.map((p) => int(p.power)), ps.map((p) => int(p.town_center_level)), ps.map((p) => int(p.kills)), ps.map((p) => int(p.vip)),
-      ps.map((p) => int(p.x)), ps.map((p) => int(p.y)), ps.map((p) => p.avatar_url ?? null)]);
+    [found.map((f) => f.uid), days, found.map((f) => f.at), ps.map((p) => int(p.alliance?.aid) || null),
+      ps.map((p) => int(p.alliance?.rank)), ps.map((p) => int(p.power)), ps.map((p) => int(p.town_center_level)),
+      ps.map((p) => int(p.kills)), ps.map((p) => int(p.vip)), ps.map((p) => int(p.x)), ps.map((p) => int(p.y))]);
 
   const onMap = found.filter((f) => int(f.p.x) != null && int(f.p.y) != null);
   if (!onMap.length) return 0;
@@ -188,9 +220,14 @@ export async function refreshPositions(pool: pg.Pool, { limit = Infinity } = {})
       await lookup(retry.slice(i, i + BATCH));
     }
   }
+  // History older than 90 days keeps one row per player per week (the last of each week).
+  const { rowCount: thinned } = await pool.query(
+    `DELETE FROM roster.player_days d WHERE d.day < current_date - 90 AND EXISTS (
+       SELECT 1 FROM roster.player_days n WHERE n.uid = d.uid AND date_trunc('week', n.day) = date_trunc('week', d.day) AND n.day > d.day)`);
   const extra = [
     `${added} newly found`, `${boards.size} on the leaderboards`, `${offMap} with no city`,
     pendingBefore && `${pendingBefore} pending, ${pending.size} still pending`, failed && `${failed} failed`,
+    thinned && `${thinned} old history rows thinned`,
   ].filter(Boolean).join(", ");
   return `positions: ${onMap} cities on the map from ${uids.length} players looked up, ${moved} moved (${extra})`;
 }

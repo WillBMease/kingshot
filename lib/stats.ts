@@ -2,6 +2,7 @@
 import { db, type BoardRow, type MemberRow, type OutsideRow, type SnapshotRow, type WatchSnapshotRow } from "./db.ts";
 import { ALLIANCES, findAlliance, HOME, KID, NO_ALLIANCE, TRACKED_AIDS } from "./config.ts";
 import { dayKey } from "./days.ts";
+import { avatarsOf, withAvatars } from "./avatars.ts";
 import { avatarSrc, fmt, idleText } from "./format.ts";
 
 const DAY = 86_400_000;
@@ -110,8 +111,8 @@ function baseline(snaps: SnapshotRow[], now: number, days: number): SnapshotRow 
 export async function membersBySnapshot(ids: number[]): Promise<Map<number, Map<number, MemberRow>>> {
   const out = new Map<number, Map<number, MemberRow>>();
   if (!ids.length) return out;
-  const { rows } = await (await db()).query<MemberRow>(
-    "SELECT * FROM roster.member_snapshots WHERE snapshot_id = ANY($1::bigint[])", [ids]);
+  const rows = await withAvatars((await (await db()).query<MemberRow>(
+    "SELECT * FROM roster.member_snapshots WHERE snapshot_id = ANY($1::bigint[])", [ids])).rows);
   for (const r of rows) {
     if (!out.has(r.snapshot_id)) out.set(r.snapshot_id, new Map());
     out.get(r.snapshot_id)!.set(r.uid, r);
@@ -165,6 +166,9 @@ export async function presence(uids?: number[], { lookups = false } = {}): Promi
   ]);
   const snapById = new Map(snaps.map((s) => [s.id, s]));
   const watchById = new Map(watch.map((s) => [s.id, s]));
+  // Latest avatar per player (roster rows no longer carry one; older rows may, the latest wins).
+  const av = await avatarsOf([...inRows, ...watchRows, ...outRows].map((r) => r.uid));
+  const avatar = (r: { uid: number; avatar_url: string | null }) => av.get(r.uid) ?? r.avatar_url;
   const by = new Map<number, Map<string, Presence>>();
   const put = (id: number, p: Presence) => {
     if (!by.has(id)) by.set(id, new Map());
@@ -174,18 +178,18 @@ export async function presence(uids?: number[], { lookups = false } = {}): Promi
   for (const r of inRows) {
     const s = snapById.get(r.snapshot_id)!;
     put(r.uid, { power: r.power, tc: r.town_center_level, kills: r.kills, rank: r.alliance_rank,
-      name: r.nick_name, gid: r.governor_id, avatar: r.avatar_url, tag: s.tag, aid: s.aid, outside: null, at: s.taken_at });
+      name: r.nick_name, gid: r.governor_id, avatar: avatar(r), tag: s.tag, aid: s.aid, outside: null, at: s.taken_at });
   }
   for (const r of watchRows) {
     const s = watchById.get(r.snapshot_id)!;
     put(r.uid, { power: r.power, tc: r.town_center_level, kills: r.kills, rank: r.alliance_rank,
-      name: r.nick_name, gid: r.governor_id, avatar: r.avatar_url, tag: null, aid: s.aid,
+      name: r.nick_name, gid: r.governor_id, avatar: avatar(r), tag: null, aid: s.aid,
       outside: s.abbr || s.name || String(s.aid), at: s.taken_at });
   }
   for (const r of outRows) {
     const tracked = ALLIANCES.find((a) => a.aid === r.aid); // caught moving between the two roster calls
     put(r.uid, { power: r.power, tc: r.town_center_level, kills: r.kills, rank: tracked ? r.alliance_rank : null,
-      name: r.nick_name, gid: r.governor_id, avatar: r.avatar_url, tag: tracked?.tag ?? null, aid: r.aid,
+      name: r.nick_name, gid: r.governor_id, avatar: avatar(r), tag: tracked?.tag ?? null, aid: r.aid,
       outside: tracked ? null : r.alliance_abbr || (r.aid ? r.alliance_name : null) || NO_ALLIANCE, at: r.taken_at });
   }
   if (lookups && uids?.length) {
@@ -193,7 +197,12 @@ export async function presence(uids?: number[], { lookups = false } = {}): Promi
     const { rows } = await pool.query<{ uid: number; seen_at: string; governor_id: number | null; nick_name: string | null;
       aid: number | null; abbr: string | null; alliance_name: string | null; alliance_rank: number | null; power: number | null;
       town_center_level: number | null; kills: number | null; avatar_url: string | null }>(
-      "SELECT * FROM roster.player_days WHERE uid = ANY($1::bigint[]) ORDER BY seen_at", [uids]);
+      `SELECT d.uid, d.seen_at, d.aid, d.alliance_rank, d.power, d.town_center_level, d.kills, p.governor_id,
+              (SELECT n.name FROM roster.player_names n WHERE n.uid = d.uid AND n.first_day <= d.day ORDER BY n.first_day DESC LIMIT 1) AS nick_name,
+              a.abbr, a.name AS alliance_name, av.avatar_url
+       FROM roster.player_days d LEFT JOIN roster.players p USING (uid) LEFT JOIN roster.alliance_names a ON a.aid = d.aid
+       LEFT JOIN roster.avatars av ON av.uid = d.uid
+       WHERE d.uid = ANY($1::bigint[]) ORDER BY d.seen_at`, [uids]);
     for (const r of rows) {
       if (by.get(r.uid)?.has(day(r.seen_at))) continue;
       const tracked = ALLIANCES.find((a) => a.aid === r.aid);
@@ -539,8 +548,8 @@ export async function getWatchDashboard(aid: number, asOf?: string): Promise<Das
 export async function watchMembersBySnapshot(ids: number[]): Promise<Map<number, Map<number, MemberRow>>> {
   const out = new Map<number, Map<number, MemberRow>>();
   if (!ids.length) return out;
-  const { rows } = await (await db()).query<MemberRow>(
-    "SELECT *, NULL AS alliance_rank_label FROM roster.watch_members WHERE snapshot_id = ANY($1::bigint[])", [ids]);
+  const rows = await withAvatars((await (await db()).query<MemberRow>(
+    "SELECT *, NULL AS alliance_rank_label FROM roster.watch_members WHERE snapshot_id = ANY($1::bigint[])", [ids])).rows);
   for (const r of rows) {
     if (!out.has(r.snapshot_id)) out.set(r.snapshot_id, new Map());
     out.get(r.snapshot_id)!.set(r.uid, r);

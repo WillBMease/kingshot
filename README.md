@@ -130,6 +130,23 @@ stored in `snapshots.abbr` with the name in `alliance_name`. The alliance page s
 [BRB]" while they differ, lists earlier tags and names, and insights note the change. Event boards and
 KvK rows are matched to tracked alliances by id too.
 
+## Storage
+
+Everything lives in Neon's free tier (1 GB per project), so history is stored compactly:
+
+- **Repeated values are kept once**: each player's latest avatar (`roster.avatars`), identity and name
+  runs (`roster.players`, `roster.player_names`), alliance tags (`roster.alliance_names`) and
+  leaderboard names (`roster.board_names`). History rows carry only the numbers.
+- **`roster.player_days` only gets a row when something changed**, and keeps one row a week after 90 days.
+- **Leaderboard ranks are number arrays** on `member_profiles` (`board_types` / `board_ranks` /
+  `board_values`), not JSON: Postgres doesn't compress values under about 2 KB, so small JSON keeps every
+  key name in every row.
+- **Hero lineups, gear sets and troop mixes are stored once** in `roster.profile_blobs` by a canonical
+  hash. A lineup is large enough for Postgres to compress, and heroes change too often for per-hero blobs
+  to pay off (measured before choosing).
+- Hourly rosters are thinned to daily after 14 days, the census to weekly after 90.
+- One-time data migrations live in `lib/migrate.ts`; `db()` runs any that haven't run yet, once, under a lock.
+
 ## Local development
 
 `.env.local` holds `DATABASE_URL` (the Neon connection, written by `neon init`). Add the API key as an

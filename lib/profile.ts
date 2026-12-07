@@ -70,9 +70,43 @@ export function compactRanks(raw: any): Ranks | null {
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
-/** Stable hash of a value, used to store each distinct heroes/gear version only once. */
+/** JSON with object keys sorted, so the same value always gives the same text (Postgres jsonb reorders keys). */
+function canonical(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`;
+  if (v && typeof v === "object")
+    return `{${Object.keys(v).sort().filter((k) => (v as Record<string, unknown>)[k] !== undefined)
+      .map((k) => `${JSON.stringify(k)}:${canonical((v as Record<string, unknown>)[k])}`).join(",")}}`;
+  return JSON.stringify(v ?? null);
+}
+
+/** Stable short hash of a value (64 bits), used to store each distinct hero, gear set or troop mix once. */
 export function hashOf(value: unknown): string {
-  return createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 32);
+  return createHash("sha256").update(canonical(value)).digest("hex").slice(0, 16);
+}
+
+/** Leaderboard ranks as parallel arrays for storage; board names are stored once in roster.board_names. */
+export type PackedRanks = { types: number[]; ranks: (number | null)[]; values: (number | null)[]; labels: (string | null)[] | null; names: Map<number, string> };
+export function packRanks(r: Ranks | null): PackedRanks | null {
+  const boards = (r?.boards ?? []).filter((b) => Number.isInteger(b.type));
+  if (!boards.length) return null;
+  const labels = boards.map((b) => b.label ?? null);
+  return {
+    types: boards.map((b) => b.type), ranks: boards.map((b) => (b.rank == null ? null : Math.round(b.rank))),
+    values: boards.map((b) => (b.value == null ? null : Math.round(b.value))),
+    labels: labels.some((l) => l != null) ? labels : null,
+    names: new Map(boards.filter((b) => b.name).map((b) => [b.type, b.name])),
+  };
+}
+export function unpackRanks(row: { board_types: number[] | null; board_ranks: (number | null)[] | null; board_values: (number | string | null)[] | null;
+  board_labels: (string | null)[] | null }, names: Map<number, string>): Ranks | null {
+  if (!row.board_types?.length) return null;
+  return {
+    boards: row.board_types.map((type, i) => ({
+      type, name: names.get(type) ?? `Board ${type}`, rank: row.board_ranks?.[i] ?? null,
+      value: row.board_values?.[i] != null ? Number(row.board_values[i]) : null, // bigint[] arrives as strings
+      label: row.board_labels?.[i] ?? null,
+    })),
+  };
 }
 
 /** "T10", "TG3" (Truegold level), or "–". Uses the best of the three troop types. */

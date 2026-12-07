@@ -41,10 +41,12 @@ export async function getMoves(days = 14): Promise<Moves> {
   // Latest avatar for everyone in the feed.
   const ids = [...new Set(rows.map((r) => r.uid))];
   const { rows: avatars } = ids.length ? await pool.query<{ uid: number; avatar_url: string | null }>(
+    // roster.avatars has each player's latest; older roster rows still carry their own.
     `SELECT DISTINCT ON (uid) uid, avatar_url FROM (
-       SELECT uid, avatar_url, snapshot_id AS k FROM roster.member_snapshots WHERE uid = ANY($1::bigint[])
-       UNION ALL SELECT uid, avatar_url, snapshot_id FROM roster.watch_members WHERE uid = ANY($1::bigint[])) x
-     WHERE avatar_url IS NOT NULL ORDER BY uid, k DESC`, [ids]) : { rows: [] };
+       SELECT uid, avatar_url, 1 AS pri, 0::bigint AS k FROM roster.avatars WHERE uid = ANY($1::bigint[])
+       UNION ALL SELECT uid, avatar_url, 2, snapshot_id FROM roster.member_snapshots WHERE uid = ANY($1::bigint[])
+       UNION ALL SELECT uid, avatar_url, 2, snapshot_id FROM roster.watch_members WHERE uid = ANY($1::bigint[])) x
+     WHERE avatar_url IS NOT NULL ORDER BY uid, pri, k DESC`, [ids]) : { rows: [] };
   const avatarOf = new Map(avatars.map((a) => [a.uid, a.avatar_url]));
 
   const moves: Move[] = [];

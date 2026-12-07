@@ -2,7 +2,8 @@
 import type pg from "pg";
 import { KID, type TrackedAlliance } from "./config.ts";
 import type { ApiAlliance, ApiMember } from "./mightpulse.ts";
-import { compactGovGear, compactHeroes, compactRanks, compactTroops, hashOf } from "./profile.ts";
+import { compactGovGear, compactHeroes, compactRanks, compactTroops, hashOf, packRanks } from "./profile.ts";
+import { saveAvatars } from "./avatars.ts";
 
 export const int = (v: unknown): number | null => {
   const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN;
@@ -46,6 +47,12 @@ export function isoTime(v: unknown): string | null {
   return new Date(n < 1e12 ? n * 1000 : n).toISOString();
 }
 
+/** A Postgres array literal ({1,2,NULL} / {"a","b"}) for passing an array per row through unnest; null stays null. */
+export function pgArray(xs: (string | number | null)[] | null | undefined): string | null {
+  if (!xs) return null;
+  return `{${xs.map((x) => (x == null ? "NULL" : typeof x === "number" ? String(x) : `"${x.replace(/["\\]/g, (c) => `\\${c}`)}"`)).join(",")}}`;
+}
+
 export type BoardRowIn = { rank: number; aid?: number; abbr?: string; name?: string; score?: number };
 
 /**
@@ -76,37 +83,51 @@ export async function store(pool: pg.Pool, t: TrackedAlliance, alliance: ApiAlli
       [sid, members.map((m) => m.uid), members.map((m) => int(m.governor_id)), members.map((m) => m.nick_name ?? null),
         members.map((m) => int(m.power)), members.map((m) => int(m.town_center_level)), members.map((m) => int(m.kills)),
         members.map((m) => int(m.alliance_rank)), members.map((m) => m.alliance_rank_label ?? null),
-        members.map((m) => m.avatar_url ?? null)]);
+        members.map(() => null)]); // avatars live once per player in roster.avatars
+    await saveAvatars(client, members);
 
-    // Full profiles: distinct hero/gear versions go to profile_blobs once; every member gets a row.
+    // Full profiles: each distinct hero lineup, gear set and troop mix goes to profile_blobs once;
+    // ranks are stored as number arrays. Every member gets a row.
     const profiled = members.filter((m) => m.heroes || m.ranks || m.gov_gear || m.troops);
     if (profiled.length) {
       const blobs = new Map<string, { kind: string; data: unknown }>();
+      const boardNames = new Map<number, string>();
+      const keep = (kind: string, data: unknown) => { const h = hashOf(data); blobs.set(h, { kind, data }); return h; };
       const rows = profiled.map((m) => {
         const heroes = m.heroes ? compactHeroes(m.heroes as never[]) : null;
         const gear = m.gov_gear ? compactGovGear(m.gov_gear) : null;
-        const hh = heroes?.length ? hashOf(heroes) : null;
-        const gh = gear && !gear.hidden ? hashOf(gear.items) : null;
-        if (hh) blobs.set(hh, { kind: "heroes", data: heroes });
-        if (gh) blobs.set(gh, { kind: "gov_gear", data: gear!.items });
-        return { m, hh, gh, hidden: gear ? gear.hidden : null, troops: compactTroops(m.troops), ranks: compactRanks(m.ranks) };
+        const troops = compactTroops(m.troops);
+        const ranks = packRanks(compactRanks(m.ranks));
+        for (const [t, n] of ranks?.names ?? []) boardNames.set(t, n);
+        return {
+          m, hidden: gear ? gear.hidden : null, ranks,
+          hh: heroes?.length ? keep("heroes", heroes) : null,
+          gh: gear && !gear.hidden ? keep("gov_gear", gear.items) : null,
+          th: troops ? keep("troops", troops) : null,
+        };
       });
+      if (boardNames.size) await client.query(
+        `INSERT INTO roster.board_names (type, name) SELECT * FROM unnest($1::smallint[], $2::text[])
+         ON CONFLICT (type) DO UPDATE SET name = EXCLUDED.name WHERE roster.board_names.name <> EXCLUDED.name`,
+        [[...boardNames.keys()], [...boardNames.values()]]);
       await client.query(
         `INSERT INTO roster.profile_blobs (hash, kind, data, first_seen)
          SELECT h, k, d::jsonb, $4 FROM unnest($1::text[], $2::text[], $3::text[]) AS t(h, k, d)
          ON CONFLICT (hash) DO NOTHING`,
         [[...blobs.keys()], [...blobs.values()].map((b) => b.kind), [...blobs.values()].map((b) => JSON.stringify(b.data)), takenAt]);
       await client.query(
-        `INSERT INTO roster.member_profiles (snapshot_id, uid, vip, x, y, heroes_hash, gov_gear_hash, gov_gear_hidden, troops, ranks,
-           shield_until, burn_until)
-         SELECT $1, uid, vip, x, y, hh, gh, hidden, troops::jsonb, ranks::jsonb, shield, burn
-         FROM unnest($2::bigint[], $3::int[], $4::int[], $5::int[], $6::text[], $7::text[], $8::bool[], $9::text[], $10::text[],
-           $11::timestamptz[], $12::timestamptz[])
-           AS t(uid, vip, x, y, hh, gh, hidden, troops, ranks, shield, burn)
+        `INSERT INTO roster.member_profiles (snapshot_id, uid, vip, x, y, heroes_hash, gov_gear_hash, troops_hash, gov_gear_hidden,
+           board_types, board_ranks, board_values, board_labels, shield_until, burn_until)
+         SELECT $1, uid, vip, x, y, hh, gh, th, hidden, bt::smallint[], br::int[], bv::bigint[], bl::text[], shield, burn
+         FROM unnest($2::bigint[], $3::int[], $4::int[], $5::int[], $6::text[], $7::text[], $8::text[], $9::bool[],
+           $10::text[], $11::text[], $12::text[], $13::text[], $14::timestamptz[], $15::timestamptz[])
+           AS t(uid, vip, x, y, hh, gh, th, hidden, bt, br, bv, bl, shield, burn)
          ON CONFLICT (snapshot_id, uid) DO NOTHING`,
+        // Array columns go through unnest as Postgres array literals (unnest can't take arrays of arrays).
         [sid, rows.map((r) => r.m.uid), rows.map((r) => int(r.m.vip)), rows.map((r) => int(r.m.x)), rows.map((r) => int(r.m.y)),
-          rows.map((r) => r.hh), rows.map((r) => r.gh), rows.map((r) => r.hidden),
-          rows.map((r) => (r.troops ? JSON.stringify(r.troops) : null)), rows.map((r) => (r.ranks ? JSON.stringify(r.ranks) : null)),
+          rows.map((r) => r.hh), rows.map((r) => r.gh), rows.map((r) => r.th), rows.map((r) => r.hidden),
+          rows.map((r) => pgArray(r.ranks?.types)), rows.map((r) => pgArray(r.ranks?.ranks)), rows.map((r) => pgArray(r.ranks?.values)),
+          rows.map((r) => pgArray(r.ranks?.labels)),
           rows.map((r) => isoTime(r.m.shield_endtime)), rows.map((r) => isoTime(r.m.burn_endtime))]);
     }
 

@@ -16,6 +16,7 @@ import { dayKey } from "../lib/days.ts";
 import { writeLastRun } from "../lib/lastRun.ts";
 import { apiGet, type ApiAlliance, type ApiBoard } from "../lib/mightpulse.ts";
 import { trackAway } from "../lib/away.ts";
+import { saveAvatars } from "../lib/avatars.ts";
 import { refreshOutposts } from "../lib/outposts.ts";
 
 const KEEP_HOURLY_DAYS = 14;
@@ -42,7 +43,6 @@ const LAST_WATCH = "SELECT max(taken_at) AS last FROM roster.watch_snapshots WHE
 
 async function storeWatched(pool: pg.Pool, aid: number, a: ApiAlliance, takenAt: string,
   kind: "hourly" | "daily" = "hourly"): Promise<number> {
-  const lean = kind === "daily"; // census rows skip avatars to stay small
   const info = a.alliance ?? {};
   const members = mergeMembers(a);
   const client = await pool.connect();
@@ -61,7 +61,8 @@ async function storeWatched(pool: pg.Pool, aid: number, a: ApiAlliance, takenAt:
        ON CONFLICT (snapshot_id, uid) DO NOTHING`,
       [id, members.map((m) => m.uid), members.map((m) => int(m.governor_id)), members.map((m) => m.nick_name ?? null),
         members.map((m) => int(m.power)), members.map((m) => int(m.town_center_level)), members.map((m) => int(m.kills)),
-        members.map((m) => int(m.alliance_rank)), members.map((m) => (lean ? null : m.avatar_url ?? null))]);
+        members.map((m) => int(m.alliance_rank)), members.map(() => null)]); // avatars: roster.avatars
+    await saveAvatars(client, members);
     await recordChanges(client, "watch", aid, id);
     await client.query("COMMIT");
     return members.length;
