@@ -41,8 +41,11 @@ Live site: https://kingshot-two.vercel.app (Vercel). Data: Neon Postgres. Collec
 - **`/moves`**: who joined, left or switched alliances among IXO, FLO and the top 15, with each alliance's
   net flow over 14 days. Built from `roster.roster_changes`, which every roster refresh fills by comparing
   with that alliance's previous roster.
-- **`/search`** (magnifier in the top bar): find any player we've seen by current or old name, governor ID
-  or player ID.
+- **Search menu** (the Search box in the top bar, or ⌘K / Ctrl+K / `/` anywhere): finds players and
+  alliances as you type and jumps to any page or tab (try "flo growth"). It remembers your last five
+  picks. Results come from `/api/search`.
+- **`/search`**: the full list of players matching a name, old name, governor ID or player ID (the
+  menu's "All players matching…" row).
 - **`/calendar`**: the in-game event calendar as a day-by-day timeline (game days, UTC), what's running
   now, what starts next and what recently ended.
 - **`/events`**: Officer Project, Armament Competition, All Out and Strongest Governor boards with each

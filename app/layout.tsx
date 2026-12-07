@@ -1,12 +1,11 @@
 import type { Metadata, Viewport } from "next";
 import { Cinzel, Inter, JetBrains_Mono } from "next/font/google";
 import { Suspense } from "react";
-import Link from "next/link";
-import { Search } from "lucide-react";
 import { ALLIANCES, HOME, KID } from "@/lib/config";
 import { SiteNav } from "@/components/SiteNav";
 import { SiteNavView } from "@/components/SiteNavView";
 import { Freshness } from "@/components/Freshness";
+import { CommandMenu } from "@/components/CommandMenu";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import "./globals.css";
@@ -40,10 +39,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                 <SiteNav tags={tags} kid={KID} />
               </Suspense>
               <div className="flex flex-none items-center gap-1">
-                <Link href="/search" aria-label="Find a player" title="Find a player"
-                  className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
-                  <Search className="size-4" />
-                </Link>
+                <CommandMenu tags={tags} />
                 <Suspense fallback={null}>
                   <Freshness />
                 </Suspense>
