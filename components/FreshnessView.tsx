@@ -1,6 +1,5 @@
 "use client";
 // The compact refresh-status chip in the top bar and its popover. Data comes from Freshness (server).
-import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 
@@ -21,16 +20,18 @@ const SUMMARY: Record<FreshState, string> = {
 export function FreshnessView({ rows }: { rows: FreshRow[] }) {
   const worst = rows.reduce<FreshState>((w, r) => (RANK[r.state] > RANK[w] ? r.state : w), "ok");
   const roster = rows[0];
+  const short = roster.ago.replace(/ ago$/, ""); // "2h ago" → "2h" on narrow screens
   return (
     <Popover>
       <PopoverTrigger
         aria-label={`Data freshness: ${SUMMARY[worst]}. Rosters updated ${roster.ago}.`}
-        className="inline-flex h-8 flex-none items-center gap-1.5 rounded-md px-2 text-xs whitespace-nowrap text-muted-foreground transition-colors hover:bg-accent hover:text-foreground data-[state=open]:bg-accent"
+        className="inline-flex h-8 flex-none items-center gap-1.5 rounded-md px-1.5 sm:px-2 text-xs whitespace-nowrap text-muted-foreground transition-colors hover:bg-accent hover:text-foreground data-[state=open]:bg-accent"
       >
         <i aria-hidden className={cn("size-2 rounded-full", DOT[worst])} />
         <span className="hidden sm:inline">Updated</span>
-        <span className={cn("font-mono font-medium", worst === "ok" ? "text-foreground" : TEXT[worst])}>{roster.ago}</span>
-        <ChevronDown aria-hidden className="size-3.5 opacity-60" />
+        <span className={cn("font-mono font-medium", worst === "ok" ? "text-foreground" : TEXT[worst])}>
+          <span className="sm:hidden">{short}</span><span className="hidden sm:inline">{roster.ago}</span>
+        </span>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 p-0">
         <div className="border-b px-3 py-2.5">

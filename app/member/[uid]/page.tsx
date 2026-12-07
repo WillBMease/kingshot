@@ -21,6 +21,8 @@ import { EDGE, NUM, TH } from "@/components/table-kit";
 import { ShowMore } from "@/components/ShowMore";
 import { PlayerTimeline } from "@/components/PlayerTimeline";
 import { getTimeline } from "@/lib/timeline";
+import { growthOf, kingdomRank } from "@/lib/growth";
+import { GrowthSummary } from "@/components/GrowthSummary";
 
 
 export default function MemberPage({ params }: PageProps<"/member/[uid]">) {
@@ -39,7 +41,8 @@ async function Member({ params }: { params: PageProps<"/member/[uid]">["params"]
     getMemberHistory(id), getMemberProfile(id),
     Number.isSafeInteger(id) ? getMemberActivity(id) : null, listEvents()]);
   if (!m) notFound();
-  const timeline = await getTimeline(id, m);
+  const [timeline, kRank] = await Promise.all([getTimeline(id, m), kingdomRank(id)]);
+  const growth = growthOf(m, timeline);
 
   const pts = m.history.filter((h) => h.power != null);
   const firstPt = pts[0], lastPt = pts[pts.length - 1];
@@ -55,7 +58,9 @@ async function Member({ params }: { params: PageProps<"/member/[uid]">["params"]
     ["Alliance", m.currentTag ? <Tag>{m.currentTag}</Tag> : m.away ? awayLabel(m.away.where) : "–", cur
       ? (cur.alliance_rank != null ? `R${cur.alliance_rank}` : "rank unknown") + (tags.length > 1 ? ` · also tracked in ${tags.filter((t) => t !== m.currentTag).join(", ")}` : "")
       : lastTag ? `left [${lastTag}]${m.away ? `, seen ${m.away.date}` : ""}` : "another top alliance"],
-    ["Power position", m.allianceRankByPower ? `#${m.allianceRankByPower}` : "–", m.currentTag ? `of ${m.allianceSize} in [${m.currentTag}]` : "–"],
+    m.allianceRankByPower
+      ? ["Power position", `#${m.allianceRankByPower}`, `of ${m.allianceSize} in [${m.currentTag}]${kRank ? ` · #${kRank.rank.toLocaleString()} in the kingdom` : ""}`]
+      : ["Power position", kRank ? `#${kRank.rank.toLocaleString()}` : "–", kRank ? `of ${kRank.of.toLocaleString()} cities on the map` : "not on the map"],
     ["Town Center", cur?.town_center_level ?? lastPt?.tc ?? "–", firstPt?.tc != null && lastPt?.tc != null && lastPt.tc > firstPt.tc ? `up from ${firstPt.tc}` : "no change tracked"],
     ["Kills", fmt(cur?.kills ?? lastPt?.kills), <><Delta value={firstPt?.kills != null && lastPt?.kills != null && firstPt !== lastPt ? lastPt.kills - firstPt.kills : null} /> tracked</>],
   ];
@@ -113,6 +118,8 @@ async function Member({ params }: { params: PageProps<"/member/[uid]">["params"]
           }))}
         />
       </Section>
+
+      <GrowthSummary g={growth} />
 
       <PlayerTimeline events={timeline} since={m.history[0]?.date ?? null} />
 
