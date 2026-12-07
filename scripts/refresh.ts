@@ -6,7 +6,7 @@
 //   npm run refresh                 refresh everything
 //   npm run refresh -- --dry-run    fetch and print, store nothing
 //   npm run refresh -- --census     take the census even if today's is done
-// Also runs the daily away-member lookups (lib/away.ts; once per member per tracking day) and thins
+// Also refreshes the kingdom's outposts (1 request), runs the daily away-member lookups (lib/away.ts; once per member per tracking day) and thins
 // hourly detail older than KEEP_HOURLY_DAYS down to the last snapshot of each tracking day.
 import type pg from "pg";
 import { closeDb, db } from "../lib/db.ts";
@@ -16,6 +16,7 @@ import { dayKey } from "../lib/days.ts";
 import { writeLastRun } from "../lib/lastRun.ts";
 import { apiGet, type ApiAlliance, type ApiBoard } from "../lib/mightpulse.ts";
 import { trackAway } from "../lib/away.ts";
+import { refreshOutposts } from "../lib/outposts.ts";
 
 const KEEP_HOURLY_DAYS = 14;
 const KEEP_DAILY_CENSUS_DAYS = 90; // after this the census keeps one roster per alliance per week
@@ -200,6 +201,11 @@ async function run(): Promise<{ ok: boolean; message: string }> {
     }
   }
   results.push(`${watchedOk}/${watched.length} other top alliances`);
+
+  try { results.push(await refreshOutposts(pool)); } catch (err) {
+    failed++;
+    results.push(`outposts: FAILED, ${err instanceof Error ? err.message : err}`);
+  }
 
   const c = await census(pool, boardRows, takenAt);
   if (c) {

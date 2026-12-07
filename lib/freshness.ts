@@ -14,6 +14,7 @@ export type Source = {
 const LABELS: [Job, string, string, number][] = [ // job, label, schedule, hours before it counts as stale
   ["refresh", "Rosters", "Hourly", 3],
   ["snapshot", "Heroes & gear", "Daily", 30],
+  ["positions", "Map positions", "Every 6 hours", 14],
   ["events", "Event boards", "Daily", 30],
   ["calendar", "Calendar", "Hourly", 3],
   ["kvk", "KvK", "Hourly", 3],

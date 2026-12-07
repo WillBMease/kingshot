@@ -11,6 +11,7 @@ export const int = (v: unknown): number | null => {
 
 export type FullMember = ApiMember & {
   vip?: number | null; x?: number | null; y?: number | null;
+  shield_endtime?: number | string | null; burn_endtime?: number | string | null;
   heroes?: unknown[]; ranks?: unknown; gov_gear?: unknown; troops?: unknown;
 };
 
@@ -36,6 +37,14 @@ export function mergeMembers(a: ApiAlliance): FullMember[] {
   return [...merged.values()];
 }
 
+
+/** API timestamps (Unix seconds or milliseconds, or ISO text) as ISO, or null. */
+export function isoTime(v: unknown): string | null {
+  if (typeof v === "string" && v && Number.isNaN(Number(v))) { const t = Date.parse(v); return Number.isNaN(t) ? null : new Date(t).toISOString(); }
+  const n = int(v);
+  if (!n || n <= 0) return null;
+  return new Date(n < 1e12 ? n * 1000 : n).toISOString();
+}
 
 export type BoardRowIn = { rank: number; aid?: number; abbr?: string; name?: string; score?: number };
 
@@ -88,14 +97,17 @@ export async function store(pool: pg.Pool, t: TrackedAlliance, alliance: ApiAlli
          ON CONFLICT (hash) DO NOTHING`,
         [[...blobs.keys()], [...blobs.values()].map((b) => b.kind), [...blobs.values()].map((b) => JSON.stringify(b.data)), takenAt]);
       await client.query(
-        `INSERT INTO roster.member_profiles (snapshot_id, uid, vip, x, y, heroes_hash, gov_gear_hash, gov_gear_hidden, troops, ranks)
-         SELECT $1, uid, vip, x, y, hh, gh, hidden, troops::jsonb, ranks::jsonb
-         FROM unnest($2::bigint[], $3::int[], $4::int[], $5::int[], $6::text[], $7::text[], $8::bool[], $9::text[], $10::text[])
-           AS t(uid, vip, x, y, hh, gh, hidden, troops, ranks)
+        `INSERT INTO roster.member_profiles (snapshot_id, uid, vip, x, y, heroes_hash, gov_gear_hash, gov_gear_hidden, troops, ranks,
+           shield_until, burn_until)
+         SELECT $1, uid, vip, x, y, hh, gh, hidden, troops::jsonb, ranks::jsonb, shield, burn
+         FROM unnest($2::bigint[], $3::int[], $4::int[], $5::int[], $6::text[], $7::text[], $8::bool[], $9::text[], $10::text[],
+           $11::timestamptz[], $12::timestamptz[])
+           AS t(uid, vip, x, y, hh, gh, hidden, troops, ranks, shield, burn)
          ON CONFLICT (snapshot_id, uid) DO NOTHING`,
         [sid, rows.map((r) => r.m.uid), rows.map((r) => int(r.m.vip)), rows.map((r) => int(r.m.x)), rows.map((r) => int(r.m.y)),
           rows.map((r) => r.hh), rows.map((r) => r.gh), rows.map((r) => r.hidden),
-          rows.map((r) => (r.troops ? JSON.stringify(r.troops) : null)), rows.map((r) => (r.ranks ? JSON.stringify(r.ranks) : null))]);
+          rows.map((r) => (r.troops ? JSON.stringify(r.troops) : null)), rows.map((r) => (r.ranks ? JSON.stringify(r.ranks) : null)),
+          rows.map((r) => isoTime(r.m.shield_endtime)), rows.map((r) => isoTime(r.m.burn_endtime))]);
     }
 
     await client.query(

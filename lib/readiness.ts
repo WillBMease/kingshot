@@ -113,7 +113,8 @@ export async function getReadiness(tag: string): Promise<Readiness | null> {
 export type HeroChange = { hero: string; what: string; from: string; to: string };
 export type MemberProfile = {
   takenAt: string; firstAt: string; tag: string;
-  vip: number | null; troops: Troops | null; coords: [number, number] | null;
+  uid: number; vip: number | null; troops: Troops | null; coords: [number, number] | null;
+  shieldUntil: string | null; // as of takenAt
   heroes: Hero[]; govGear: GovGearItem[] | null; govGearHidden: boolean | null;
   boards: (Leaderboard & { was: number | null })[];
   changes: HeroChange[];
@@ -163,6 +164,7 @@ export async function getMemberProfile(uid: number): Promise<MemberProfile | nul
 
   return {
     takenAt: last.taken_at, firstAt: first.taken_at, tag: last.tag,
+    uid, shieldUntil: last.shield_until ? new Date(last.shield_until).toISOString() : null,
     vip: last.vip, troops: last.troops, coords: last.x != null && last.y != null ? [last.x, last.y] : null,
     heroes, govGear: last.gov_gear_hash ? (data.get(last.gov_gear_hash) as GovGearItem[]) : null,
     govGearHidden: last.gov_gear_hidden,

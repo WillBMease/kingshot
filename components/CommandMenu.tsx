@@ -18,6 +18,7 @@ const TABS = [
 ] as const;
 const SITE: Page[] = [
   { href: "/kingdom", label: "Kingdom", hint: "Top alliances", keywords: "kingdom alliances standings top" },
+  { href: "/map", label: "Map", hint: "Cities, shields and outposts", keywords: "map coordinates cities outposts shield bubble" },
   { href: "/moves", label: "Moves", hint: "Joins, leaves and switches", keywords: "moves transfers joins leaves switches" },
   { href: "/calendar", label: "Calendar", keywords: "calendar schedule events" },
   { href: "/events", label: "Events", keywords: "events" },

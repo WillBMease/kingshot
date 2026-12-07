@@ -32,12 +32,19 @@ Live site: https://kingshot-two.vercel.app (Vercel). Data: Neon Postgres. Collec
     the top 100, so a blank cell means "below the board's last place", never "zero".
 - **`/member/[uid]`**: one member's power chart and daily log across every tracked alliance (and days
   away from them, from the lookups below), arena
-  defense heroes, troops, VIP, governor gear, leaderboard ranks, event placements, KvK prep points, and
-  hero/gear upgrades since tracking started.
+  defense heroes (gear as tiles colored by rarity), troops, VIP, shield, governor gear, leaderboard ranks,
+  event placements and KvK prep points. Its Timeline lists every recorded event by day: alliance joins,
+  leaves and switches, renames, rank changes, Town Center and VIP levels, city moves and hero upgrades.
 - **`/kingdom`**: the top 30 alliances with power, 1d/7d growth, share of the top 30, the gap to IXO
   and a trend line each (from the board stored with every snapshot).
 - **`/kingdom/[aid]`**: any other alliance in the top 100, with the same Overview, Members, Growth and
   Changes tabs (plus Activity for the top 15, whose rosters are hourly; the rest are checked daily).
+- **`/map`**: a zoomable map of the kingdom's 1200 × 1200 grid: every city in the top 100 alliances
+  (positions, shields and burns from `scripts/positions.ts`, every 6 hours, about 4,500 requests a pass
+  on the Mighty plan), alliance territories, the 74 outposts with owner, buff and protection state
+  (hourly, 1 request) and zone rings inferred from where the outposts sit. Flat or tilted (game-style
+  diamond) view; click an alliance tag to highlight it. `?uid=` opens on a player; the City value on a
+  player page links there. City moves seen by the position lookups show in every player's Timeline.
 - **`/moves`**: who joined, left or switched alliances among IXO, FLO and the top 15, with each alliance's
   net flow over 14 days. Built from `roster.roster_changes`, which every roster refresh fills by comparing
   with that alliance's previous roster.

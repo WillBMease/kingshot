@@ -133,6 +133,51 @@ CREATE TABLE IF NOT EXISTS roster.member_profiles (
   PRIMARY KEY (snapshot_id, uid)
 );
 CREATE INDEX IF NOT EXISTS member_profiles_uid ON roster.member_profiles (uid);
+-- When the city's peace shield and burning end, as the game reported at that capture (null = none).
+ALTER TABLE roster.member_profiles ADD COLUMN IF NOT EXISTS shield_until timestamptz;
+ALTER TABLE roster.member_profiles ADD COLUMN IF NOT EXISTS burn_until timestamptz;
+-- Every top-100 player's city, latest lookup only (scripts/positions.ts, every 6 hours).
+CREATE TABLE IF NOT EXISTS roster.cities (
+  uid bigint PRIMARY KEY,
+  seen_at timestamptz NOT NULL,  -- when the API's copy of this player was taken
+  kid integer,
+  aid bigint,
+  abbr text,
+  nick_name text,
+  power bigint,
+  town_center_level integer,
+  x integer,
+  y integer,
+  shield_until timestamptz,
+  burn_until timestamptz,
+  avatar_url text
+);
+CREATE INDEX IF NOT EXISTS cities_aid ON roster.cities (aid);
+-- A row each time a city is seen somewhere new (teleports and relocations).
+CREATE TABLE IF NOT EXISTS roster.city_moves (
+  uid bigint NOT NULL,
+  at timestamptz NOT NULL,
+  prev_at timestamptz,
+  from_x integer, from_y integer, to_x integer, to_y integer,
+  PRIMARY KEY (uid, at)
+);
+-- The kingdom's 74 outposts, latest state only (refreshed hourly).
+CREATE TABLE IF NOT EXISTS roster.outposts (
+  outpost_id integer PRIMARY KEY,
+  name text,
+  level integer,
+  x integer,
+  y integer,
+  buff_name text,
+  buff_pct real,
+  state text,
+  owner_aid bigint,
+  owner_abbr text,
+  owner_name text,
+  end_time timestamptz,
+  updated_at timestamptz,
+  fetched_at timestamptz NOT NULL
+);
 CREATE TABLE IF NOT EXISTS roster.kingdom_alliances (
   snapshot_id bigint NOT NULL REFERENCES roster.snapshots(id) ON DELETE CASCADE,
   rank integer,
@@ -321,6 +366,8 @@ export type ProfileRow = {
   heroes_hash: string | null;
   gov_gear_hash: string | null;
   gov_gear_hidden: boolean | null;
+  shield_until: string | null;
+  burn_until: string | null;
   troops: import("./profile.ts").Troops | null;
   ranks: import("./profile.ts").Ranks | null;
 };

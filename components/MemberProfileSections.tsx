@@ -1,5 +1,6 @@
 import type { MemberProfile } from "@/lib/readiness";
-import { avatarSrc, fmt } from "@/lib/format";
+import Link from "next/link";
+import { avatarSrc, fmt, when } from "@/lib/format";
 import { gearSummary, troopLabel, type TroopType } from "@/lib/profile";
 import { cn } from "@/lib/utils";
 import { Columns, Section, Subhead } from "./kit";
@@ -21,7 +22,8 @@ export function MemberProfileSections({ p }: { p: MemberProfile }) {
     ["Cavalry", troop(p.troops?.cavalry ?? null)],
     ["Archers", troop(p.troops?.archer ?? null)],
     ["VIP", p.vip ?? "–"],
-    ["City", p.coords ? `X ${p.coords[0]}, Y ${p.coords[1]}` : "–"],
+    ["City", p.coords ? <Link href={`/map?uid=${p.uid}`} className="hover:underline hover:underline-offset-2">X {p.coords[0]}, Y {p.coords[1]}</Link> : "–"],
+    ["Shield", p.shieldUntil && Date.parse(p.shieldUntil) > Date.parse(p.takenAt) ? `until ${when(p.shieldUntil)}` : "none seen"],
   ];
   return (
     <>

@@ -84,6 +84,13 @@ export async function getTimeline(uid: number, m: MemberHistory): Promise<Timeli
     }
   }
 
+  // City moves seen by the 6-hourly position lookups (any player, not only tracked members).
+  const { rows: moves } = await (await db()).query<{ at: Date; prev_at: Date | null; from_x: number; from_y: number; to_x: number; to_y: number }>(
+    "SELECT at, prev_at, from_x, from_y, to_x, to_y FROM roster.city_moves WHERE uid = $1 ORDER BY at", [uid]);
+  for (const mv of moves)
+    out.push({ date: dayKey(mv.at.toISOString()), since: mv.prev_at ? dayKey(mv.prev_at.toISOString()) : null, kind: "city",
+      parts: [`Moved city to X ${mv.to_x}, Y ${mv.to_y}`], details: [`was X ${mv.from_x}, Y ${mv.from_y}`] });
+
   // Newest first; within a day, alliance moves before the rest.
   const order: TimelineKind[] = ["moved", "joined", "left", "seen", "promoted", "demoted", "name", "tc", "city", "vip", "hero", "lineup"];
   // Collapse same-day duplicates (a profile capture and a roster can both see the same day).

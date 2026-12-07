@@ -12,12 +12,15 @@ on:
     # Hourly: basic rosters of the tracked + top alliances, KvK and the event calendar. Off-peak
     # minutes: GitHub delays or drops runs scheduled at the top or half of the hour.
     - cron: "17 * * * *"
+    # Every 6 hours: city positions, shields and burns of everyone in the top 100 alliances (~4,500
+    # requests a pass, about 15 minutes; needs the Mighty plan's 30,000-a-day limit).
+    - cron: "47 */6 * * *"
   workflow_dispatch:
     inputs:
       job:
         description: "What to run"
         type: choice
-        options: [hourly, snapshot, refresh, events, kvk, calendar]
+        options: [hourly, snapshot, refresh, events, kvk, calendar, positions]
         default: snapshot
       if_missing:
         description: "Snapshot: skip if today's tracking day already has one (for backup triggers)"
@@ -32,12 +35,12 @@ jobs:
   collect:
     runs-on: ubuntu-latest
     environment: kingshot # holds the MIGHTPULSE_KEY and DATABASE_URL secrets
-    timeout-minutes: 20
+    timeout-minutes: 35
     env:
       MIGHTPULSE_KEY: ${{ secrets.MIGHTPULSE_KEY }}
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       ROSTER_ARCHIVE_RAW: "0"
-      JOB: ${{ inputs.job || (github.event.schedule == '17 * * * *' && 'hourly') || 'snapshot' }}
+      JOB: ${{ inputs.job || (github.event.schedule == '17 * * * *' && 'hourly') || (github.event.schedule == '47 */6 * * *' && 'positions') || 'snapshot' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -60,3 +63,6 @@ jobs:
       - name: Event calendar
         if: always() && (env.JOB == 'hourly' || env.JOB == 'kvk' || env.JOB == 'calendar')
         run: node scripts/calendar.ts
+      - name: Map positions
+        if: env.JOB == 'positions'
+        run: node scripts/positions.ts
