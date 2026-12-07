@@ -2,7 +2,8 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, Columns3 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { getMemberHistory } from "@/lib/stats";
 import { getMemberProfile } from "@/lib/readiness";
 import { MemberProfileSections } from "@/components/MemberProfileSections";
@@ -90,7 +91,7 @@ async function Member({ params }: { params: PageProps<"/member/[uid]">["params"]
         </Link>
         <div className="flex items-center gap-3 sm:gap-4">
           <Avatar src={m.avatar} name={m.name} size={56} />
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <h1 className="truncate font-display text-2xl leading-tight tracking-wide sm:text-[28px]">{m.name}</h1>
             <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
               {m.currentTag && <Tag className="font-semibold">{m.currentTag}</Tag>}
@@ -101,6 +102,9 @@ async function Member({ params }: { params: PageProps<"/member/[uid]">["params"]
               {!cur && <Badge variant="muted">{m.away ? `Away · ${awayLabel(m.away.where)}` : "Not in a tracked alliance"}</Badge>}
             </p>
           </div>
+          <Button variant="outline" size="sm" asChild className="self-start">
+            <Link href={`/compare?ids=${m.uid}`}><Columns3 />Compare</Link>
+          </Button>
         </div>
       </header>
 

@@ -104,10 +104,12 @@ export type RaceSeries = { key: string; label: string; home?: boolean; points: [
  * Power over time for up to five alliances (ours first, in brand brass). Lines get a legend and a
  * label at their right end so identity never depends on colour alone.
  */
-export function PowerRace({ series }: { series: RaceSeries[] }) {
+export function PowerRace({ series, empty = "The race chart appears after the second daily snapshot.", what = "Alliance power" }: {
+  series: RaceSeries[]; empty?: string; what?: string;
+}) {
   const shown = series.slice(0, 5);
   const dates = shown[0]?.points.map((p) => p[0]) ?? [];
-  if (dates.length < 2) return <Empty>The race chart appears after the second daily snapshot.</Empty>;
+  if (dates.length < 2) return <Empty>{empty}</Empty>;
   const config = Object.fromEntries(shown.map((s, i) => [s.key, { label: s.label, color: `var(--cat-${i + 1})` }])) satisfies ChartConfig;
   const data = dates.map((date, i) => ({ date, ...Object.fromEntries(shown.map((s) => [s.key, s.points[i]?.[1] ?? null])) }));
   const all = shown.flatMap((s) => s.points.map((p) => p[1]).filter((v): v is number => v != null));
@@ -122,7 +124,7 @@ export function PowerRace({ series }: { series: RaceSeries[] }) {
         ))}
       </ul>
       <ChartContainer config={config} className="aspect-auto h-60 w-full sm:h-72" role="img"
-        aria-label={`Alliance power over time: ${shown.map((s) => s.label).join(", ")}`}>
+        aria-label={`${what} over time: ${shown.map((s) => s.label).join(", ")}`}>
         <LineChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} accessibilityLayer>
           <CartesianGrid vertical={false} stroke="var(--grid)" />
           <XAxis dataKey="date" tickLine={false} axisLine={false} tickMargin={8} minTickGap={24} tickFormatter={shortDate} />

@@ -34,7 +34,7 @@ export function growthOf(m: MemberHistory, events: TimelineEvent[]): Growth {
     span,
     gain7: gainOver(7), gain30: gainOver(30), total: first && last ? last.power - first.power : null,
     perDay: span > 0 ? (last!.power - first!.power) / span : null,
-    pctPerWeek: span > 0 && first!.power > 0 ? ((last!.power / first!.power) ** (7 / span) - 1) * 100 : null,
+    pctPerWeek: span >= 7 && first!.power > 0 ? ((last!.power / first!.power) ** (7 / span) - 1) * 100 : null,
     upDays, steps: Math.max(0, pts.length - 1),
     tcUps: count("tc"), alliances: places.size, switches: count("moved") + count("joined") + count("left"),
     cityMoves: count("city"), renames: count("name"),

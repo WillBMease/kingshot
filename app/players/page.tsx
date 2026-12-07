@@ -46,7 +46,8 @@ export default function PlayersPage({ searchParams }: PageProps<"/players">) {
   return (
     <>
       <PageHeader title="Players"
-        sub="Everyone we track in the kingdom: the top 100 alliances, the player leaderboards and anyone we've followed since. For scouting recruits." />
+        sub="Everyone we track in the kingdom: the top 100 alliances, the player leaderboards and anyone we've followed since. For scouting recruits."
+        actions={<Link href="/compare" className="text-[13px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">Compare players →</Link>} />
       <Suspense fallback={<><Placeholder className="h-20" /><Placeholder className="h-96" /></>}>
         <Directory searchParams={searchParams} />
       </Suspense>

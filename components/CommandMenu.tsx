@@ -20,6 +20,7 @@ const SITE: Page[] = [
   { href: "/kingdom", label: "Kingdom", hint: "Top alliances", keywords: "kingdom alliances standings top" },
   { href: "/map", label: "Map", hint: "Cities, shields and outposts", keywords: "map coordinates cities outposts shield bubble" },
   { href: "/players", label: "Players", hint: "Scout recruits", keywords: "players recruits scouting directory free agents no alliance" },
+  { href: "/compare", label: "Compare players", hint: "Side by side", keywords: "compare versus vs side by side recruit" },
   { href: "/moves", label: "Moves", hint: "Joins, leaves and switches", keywords: "moves transfers joins leaves switches" },
   { href: "/calendar", label: "Calendar", keywords: "calendar schedule events" },
   { href: "/events", label: "Events", keywords: "events" },

@@ -20,7 +20,7 @@ export function GrowthSummary({ g }: { g: Growth }) {
       : [`Last ${plural(g.span, "day")}`, <Delta key="d" value={g.total} />, "all the history we have so far"],
     ["Last 30 days", g.gain30 != null ? <Delta value={g.gain30} /> : "–", g.gain30 != null ? "power gained" : "needs a month of readings"],
     ["Pace", g.perDay != null ? `${g.perDay >= 0 ? "+" : ""}${fmt(Math.round(g.perDay))}/day` : "–",
-      g.pctPerWeek != null ? `${g.pctPerWeek >= 0 ? "+" : ""}${g.pctPerWeek.toFixed(1)}% a week over ${plural(g.span, "day")}` : "–"],
+      g.pctPerWeek != null ? `${g.pctPerWeek >= 0 ? "+" : ""}${g.pctPerWeek.toFixed(1)}% a week over ${plural(g.span, "day")}` : `over ${plural(g.span, "day")}`],
     ["Growing", `${g.upDays} of ${g.steps}`, "readings where power went up"],
     ["Town Center", g.tcUps ? `+${g.tcUps}` : "0", g.tcUps ? plural(g.tcUps, "upgrade") + " seen" : "no upgrades seen"],
     ["Alliances", String(g.alliances), [g.switches && plural(g.switches, "switch", "switches"), g.cityMoves && plural(g.cityMoves, "city move"),
