@@ -78,7 +78,7 @@ function insights(rows: ParticipationRow[], events: EventMeta[], finishedDays: n
       tone: "good",
       title: `${placed.length} member${placed.length === 1 ? "" : "s"} placed in ${last.short}'s top ${last.rowCount}`,
       detail: last.cutoff ? `The board's last place scored ${fmt(last.cutoff)}. Unlisted members scored less, not necessarily zero.` : undefined,
-      members: placed.slice(0, 6).map((x) => ({ uid: x.r.uid, name: x.r.name, note: `#${x.s!.rank} · ${fmt(x.s!.score)}` })),
+      members: placed.slice(0, 6).map((x) => ({ uid: x.r.uid, name: x.r.name, avatar: x.r.avatar, note: `#${x.s!.rank} · ${fmt(x.s!.score)}` })),
     });
   }
   if (finishedDays) {
@@ -87,14 +87,14 @@ function insights(rows: ParticipationRow[], events: EventMeta[], finishedDays: n
       out.push({
         tone: "warn", title: `${missing.length} member${missing.length === 1 ? " isn't" : "s aren't"} on any finished prep-day board`,
         detail: "Biggest accounts first. The in-game board only lists the top 100 across both kingdoms.",
-        members: missing.slice(0, 8).map((r) => ({ uid: r.uid, name: r.name, note: fmt(r.power) })),
+        members: missing.slice(0, 8).map((r) => ({ uid: r.uid, name: r.name, avatar: r.avatar, note: fmt(r.power) })),
       });
   }
   const flat = rows.filter((r) => (r.flatDays ?? 0) >= 7).sort((a, b) => (b.flatDays ?? 0) - (a.flatDays ?? 0));
   if (flat.length)
     out.push({
       tone: "bad", title: `${flat.length} member${flat.length === 1 ? " hasn't" : "s haven't"} grown in 7+ days`,
-      members: flat.slice(0, 8).map((r) => ({ uid: r.uid, name: r.name, note: `${r.flatDays}d` })),
+      members: flat.slice(0, 8).map((r) => ({ uid: r.uid, name: r.name, avatar: r.avatar, note: `${r.flatDays}d` })),
     });
   return out;
 }

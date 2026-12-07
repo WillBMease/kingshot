@@ -178,14 +178,14 @@ export function readinessInsights(r: Readiness): import("./stats.ts").Insight[] 
   const lowTroops = r.rows.filter((m) => m.troopScore > 0 && m.troopScore < 10).sort((a, b) => a.troopScore - b.troopScore);
   if (lowTroops.length)
     out.push({ tone: "warn", title: `${lowTroops.length} member${lowTroops.length === 1 ? " is" : "s are"} below T10 troops`,
-      members: lowTroops.slice(0, 8).map((m) => ({ uid: m.uid, name: m.name, note: m.troop })) });
+      members: lowTroops.slice(0, 8).map((m) => ({ uid: m.uid, name: m.name, avatar: m.avatar, note: m.troop })) });
   const tg = r.rows.filter((m) => m.troopScore > 10).sort((a, b) => b.troopScore - a.troopScore);
   if (tg.length)
     out.push({ tone: "good", title: `${tg.length} member${tg.length === 1 ? " has" : "s have"} Truegold troops`,
-      members: tg.slice(0, 8).map((m) => ({ uid: m.uid, name: m.name, note: m.troop })) });
+      members: tg.slice(0, 8).map((m) => ({ uid: m.uid, name: m.name, avatar: m.avatar, note: m.troop })) });
   const red = r.rows.filter((m) => m.red > 0).sort((a, b) => b.red - a.red);
   if (red.length) out.push({ tone: "info", title: `${red.length} member${red.length === 1 ? " has" : "s have"} Red hero gear`,
     detail: `${red.reduce((a, m) => a + m.red, 0)} Red pieces across the alliance's defense lineups.`,
-    members: red.slice(0, 6).map((m) => ({ uid: m.uid, name: m.name, note: `${m.red} Red` })) });
+    members: red.slice(0, 6).map((m) => ({ uid: m.uid, name: m.name, avatar: m.avatar, note: `${m.red} Red` })) });
   return out;
 }

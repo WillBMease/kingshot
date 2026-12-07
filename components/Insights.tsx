@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowDownRight, ChevronDown, ArrowUpRight, Info, TriangleAlert, type LucideIcon } from "lucide-react";
 import type { Insight } from "@/lib/stats";
 import { cn } from "@/lib/utils";
+import { Avatar } from "./Avatar";
 
 // Tone is carried by a small icon next to the headline (never colour alone), not by boxes or stripes.
 const ICON: Record<Insight["tone"], LucideIcon> = { good: ArrowUpRight, warn: TriangleAlert, bad: ArrowDownRight, info: Info };
@@ -51,9 +52,12 @@ function MemberList({ members, className }: { members: NonNullable<Insight["memb
   return (
     <ul className={cn("mt-2 grid gap-0.5 pl-6 text-[13px]", className)}>
       {members.map((m) => (
-        <li key={`${m.uid}-${m.note}`} className="flex items-baseline gap-2">
-          <Link href={`/member/${m.uid}`} className="min-w-0 truncate py-0.5 hover:underline hover:underline-offset-2">{m.name}</Link>
-          <span aria-hidden className="min-w-4 flex-1 translate-y-[-3px] border-b border-dotted border-border" />
+        <li key={`${m.uid}-${m.note}`} className="flex items-center gap-2">
+          <Link href={`/member/${m.uid}`} className="group flex min-w-0 items-center gap-2 py-0.5">
+            <Avatar src={m.avatar} name={m.name} size={20} />
+            <span className="truncate group-hover:underline group-hover:underline-offset-2">{m.name}</span>
+          </Link>
+          <span aria-hidden className="min-w-4 flex-1 translate-y-[3px] border-b border-dotted border-border" />
           {m.note && <span className="font-mono text-xs whitespace-nowrap text-muted-foreground">{m.note}</span>}
         </li>
       ))}

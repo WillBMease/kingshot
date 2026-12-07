@@ -67,7 +67,7 @@ export type Insight = {
   tone: "good" | "warn" | "bad" | "info";
   title: string;
   detail?: string;
-  members?: { uid: number; name: string; note?: string }[];
+  members?: { uid: number; name: string; avatar: string | null; note?: string }[];
 };
 
 /** A stretch of days the alliance used one in-game tag and name. */
@@ -274,7 +274,7 @@ function breakdowns(members: MemberStat[]): Breakdowns {
 }
 
 const names = (ms: MemberStat[], note: (m: MemberStat) => string) =>
-  ms.map((m) => ({ uid: m.uid, name: m.name, note: note(m) }));
+  ms.map((m) => ({ uid: m.uid, name: m.name, avatar: m.avatar, note: note(m) }));
 
 /** Fold case and accents so "Arizoña" and "ARIZONA" count as the same word. */
 const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
@@ -394,7 +394,7 @@ function insights(d: Omit<Dashboard, "insights" | "breakdowns">, b: Breakdowns):
       members: [
         ...names(fresh, (m) => (m.returning ? "came back" : m.cameFrom && m.cameFrom !== NO_ALLIANCE ? `from ${m.cameFrom}` : `joined, ${fmt(m.power)}`)),
         ...d.left.filter((l) => l.lastSeen >= d.base7).map((l) => ({
-          uid: l.uid, name: l.name,
+          uid: l.uid, name: l.name, avatar: l.avatar,
           note: l.nowIn ? `moved to ${l.nowIn}` : l.nowOutside && l.nowOutside !== NO_ALLIANCE ? `now in ${l.nowOutside}` : "left" })),
       ] });
 
