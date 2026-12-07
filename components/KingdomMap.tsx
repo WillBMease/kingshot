@@ -1,7 +1,7 @@
 "use client";
 
 // Interactive kingdom map: every top-100 player's city, alliance territories, the outposts and the
-// kingdom's zones, on the 1200×1200 grid. Flat (top-down) or tilted like the game's diamond view.
+// kingdom's zones, on the 1200×1200 grid. Drawn as the game shows it, a diamond turned 45°, optionally tilted.
 // Drag to pan, scroll or use the buttons to zoom, hover for details, click to select.
 import { createElement, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -23,6 +23,18 @@ const BURN = "#fb923c";
 const OPEN = "#f87171";
 const MIN_ZOOM = 1, MAX_ZOOM = 32;
 const TILT = 0.6; // vertical squash of the tilted view
+
+/** Game coordinates → map-space point. The grid is turned 45° counter-clockwise into a diamond, as the
+ *  game shows it (x runs up-right, y up-left); the tilted view also squashes it vertically. */
+const projT = (x: number, y: number, t: boolean): Pt => {
+  const dx = x - C, dd = C - y;
+  return [C + (dx + dd) / 2, C + ((dd - dx) / 2) * (t ? TILT : 1)];
+};
+/** Map-space point → game coordinates (the inverse of projT). */
+const unprojT = (sx: number, sy: number, t: boolean): Pt => {
+  const a = sx - C, b = (sy - C) / (t ? TILT : 1);
+  return [C + a - b, C - (a + b)];
+};
 
 // Zones as half-widths from the center, read off the outposts: level 3–4 outposts sit 210–330 tiles
 // out, level 1–2 at 330–540. Inferred from positions, not from the game's own map.
@@ -62,6 +74,7 @@ export function KingdomMap({ data, tags, focus }: { data: MapData; tags: string[
   const [view, setView] = useState<View>({ k: 1, x: 0, y: 0 });
   const [sel, setSel] = useState<Sel | null>(null);
   const [hover, setHover] = useState<{ sel: Sel; px: number; py: number } | null>(null);
+  const [cursor, setCursor] = useState<Pt | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(800);
   const drag = useRef<{ x: number; y: number; vx: number; vy: number; moved: boolean } | null>(null);
@@ -74,11 +87,7 @@ export function KingdomMap({ data, tags, focus }: { data: MapData; tags: string[
     return () => ro.disconnect();
   }, []);
 
-  /** Game coordinates → map-space point (y up in the flat view; a squashed diamond when tilted). */
-  const proj = useCallback((x: number, y: number): Pt => {
-    const dx = x - C, dy = (S - y) - C;
-    return tilted ? [C + (dx - dy) / 2, C + ((dx + dy) / 2) * TILT] : [x, S - y];
-  }, [tilted]);
+  const proj = useCallback((x: number, y: number): Pt => projT(x, y, tilted), [tilted]);
 
   const allianceOf = useMemo(() => new Map(data.alliances.map((a) => [a.aid, a])), [data.alliances]);
   const byUid = useMemo(() => new Map(data.cities.map((c) => [c.uid, c])), [data.cities]);
@@ -294,6 +303,8 @@ export function KingdomMap({ data, tags, focus }: { data: MapData; tags: string[
       if (d.moved) { setHover(null); setView(clamp({ k: view.k, x: d.vx - dx * unit, y: d.vy - dy * unit })); return; }
     }
     const t = target(e), r = box.current!.getBoundingClientRect();
+    const [gx, gy] = unprojT(view.x + (e.clientX - r.left) * unit, view.y + (e.clientY - r.top) * unit, tilted);
+    setCursor(gx >= 0 && gx <= S && gy >= 0 && gy <= S ? [Math.round(gx), Math.round(gy)] : null);
     setHover(t ? { sel: t, px: e.clientX - r.left, py: e.clientY - r.top } : null);
   };
   const onUp = () => { setTimeout(() => { drag.current = null; }, 0); };
@@ -307,13 +318,9 @@ export function KingdomMap({ data, tags, focus }: { data: MapData; tags: string[
 
   const toggleTilt = () => {
     // Keep the same spot in the middle of the view: back to game coordinates, then into the other view.
-    const [mx, my] = [view.x + span / 2, view.y + span / 2];
-    let gx: number, gy: number;
-    if (tilted) { const a = mx - C, b = (my - C) / TILT; gx = C + a + b; gy = S - (C + b - a); } // a = (dx-dy)/2, b = (dx+dy)/2
-    else { gx = mx; gy = S - my; }
-    const dx = gx - C, dy = (S - gy) - C;
+    const [gx, gy] = unprojT(view.x + span / 2, view.y + span / 2, tilted);
     setTilted(!tilted);
-    centerOn(!tilted ? [C + (dx - dy) / 2, C + ((dx + dy) / 2) * TILT] : [gx, S - gy], view.k);
+    centerOn(projT(gx, gy, !tilted), view.k);
   };
 
   const shielded = data.cities.filter((c) => left(c.shieldUntil, now)).length;
@@ -380,7 +387,7 @@ export function KingdomMap({ data, tags, focus }: { data: MapData; tags: string[
 
         <div ref={box}
           className="relative aspect-square w-full cursor-grab touch-none overflow-hidden rounded-xl border bg-[#09090b] select-none active:cursor-grabbing"
-          onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerLeave={() => setHover(null)} onClick={onClick}>
+          onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerLeave={() => { setHover(null); setCursor(null); }} onClick={onClick}>
           <svg viewBox={`${view.x} ${view.y} ${span} ${span}`} className="size-full" role="img" aria-label="Kingdom map">
             {layers.zones && zones}
             {grid}
@@ -396,13 +403,11 @@ export function KingdomMap({ data, tags, focus }: { data: MapData; tags: string[
             style={{ backgroundImage: "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>\")" }} />
           <div aria-hidden className="pointer-events-none absolute inset-0 shadow-[inset_0_0_80px_20px_rgb(0_0_0/0.55)]" />
 
-          {!tilted && <>
-            <div className="pointer-events-none absolute inset-x-0 bottom-1 flex justify-between px-2 font-mono text-[10px] text-muted-foreground">
-              <span>X {Math.round(view.x)}</span><span>X {Math.round(view.x + span)}</span>
+          {cursor && (
+            <div className="pointer-events-none absolute bottom-2 left-2 rounded bg-background/70 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+              X {cursor[0]} · Y {cursor[1]}
             </div>
-            <div className="pointer-events-none absolute top-2 left-2 font-mono text-[10px] text-muted-foreground">Y {Math.round(S - view.y)}</div>
-            <div className="pointer-events-none absolute bottom-5 left-2 font-mono text-[10px] text-muted-foreground">Y {Math.round(S - view.y - span)}</div>
-          </>}
+          )}
 
           <div className="absolute top-2 right-2 flex flex-col gap-1" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
             <MapButton label="Zoom in" onClick={() => zoomAt(1.6)}><Plus /></MapButton>
