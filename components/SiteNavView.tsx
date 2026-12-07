@@ -11,6 +11,7 @@ export function SiteNavView({ tags, kid, path }: { tags: string[]; kid: number; 
     ...tags.map((t) => ({ href: `/${t}`, label: `[${t}]`, on: path === `/${t}` || path.startsWith(`/${t}/`) })),
     { href: "/kingdom", label: "Kingdom", on: path.startsWith("/kingdom") },
     { href: "/map", label: "Map", on: path.startsWith("/map") },
+    { href: "/players", label: "Players", on: path.startsWith("/players") },
     { href: "/moves", label: "Moves", on: path.startsWith("/moves") },
     { href: "/calendar", label: "Calendar", on: path.startsWith("/calendar") },
     { href: "/events", label: "Events", on: path.startsWith("/events") },

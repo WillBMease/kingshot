@@ -44,6 +44,9 @@ Live site: https://kingshot-two.vercel.app (Vercel). Data: Neon Postgres. Collec
   (hourly, 1 request) and zone rings inferred from where the outposts sit. Flat or tilted (game-style
   diamond) view; click an alliance tag to highlight it. `?uid=` opens on a player; the City value on a
   player page links there. City moves seen by the position lookups show in every player's Timeline.
+- **`/players`**: every player we track, for scouting recruits: filter to players outside IXO/FLO or with
+  no alliance and by Town Center, sort by power, 7-day growth or Town Center, with links to each
+  player's page and city on the map.
 - **Every player we can find**: MightPulse has no list of a kingdom's players, so `scripts/positions.ts`
   finds them in the rosters we keep (IXO, FLO, the top 100 alliances) and on 18 player leaderboards, and
   keeps each one in `roster.players` after that, even once they leave those alliances. Every lookup also
