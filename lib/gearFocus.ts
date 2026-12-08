@@ -76,3 +76,52 @@ export function issueText(i: GearIssue): string {
   const p = (x: { slot: string; enh: number; refine: number }) => `${SLOT_NAME[x.slot] ?? x.slot} +${x.enh} M${x.refine}`;
   return `${p(i.off)} is ahead of ${p(i.focus)}`;
 }
+
+/** A focus piece to upgrade next, and the levels it needs to pass the hero's off pieces. */
+export type Raise = { slot: string; enh: [number, number] | null; refine: [number, number] | null };
+export type HeroFix = { troop: string; focus: readonly string[]; off: string[]; raise: Raise[]; ahead: string[] };
+
+/**
+ * What to tell a player for one hero: which focus pieces to upgrade, from and to which levels (enough to
+ * match the off pieces), and which off pieces are ahead. Null when nothing needs fixing.
+ */
+export function heroFix(h: Hero): HeroFix | null {
+  const troop = heroTroop(h);
+  const focus = troop ? FOCUS[troop] : undefined;
+  if (!troop || !focus) return null;
+  const bySlot = new Map(h.gear.map((g) => [g.slot, g]));
+  const off = ["Helmet", "Gloves", "Armor", "Boots"].filter((s) => !focus.includes(s));
+  const offLv = off.filter((s) => bySlot.has(s)).map((s) => lv(bySlot.get(s)));
+  if (!offLv.length) return null;
+  const top = { enh: Math.max(...offLv.map((x) => x.enh)), refine: Math.max(...offLv.map((x) => x.refine)) };
+  const raise: Raise[] = focus.map((slot) => {
+    const c = lv(bySlot.get(slot));
+    return { slot, enh: c.enh < top.enh ? [c.enh, top.enh] as [number, number] : null,
+      refine: c.refine < top.refine ? [c.refine, top.refine] as [number, number] : null };
+  }).filter((r) => r.enh || r.refine);
+  if (!raise.length) return null;
+  const ahead = auditHero(h)?.issues.map((i) => i.off.slot) ?? [];
+  return { troop, focus, off, raise, ahead };
+}
+
+const name = (s: string) => SLOT_NAME[s] ?? s;
+const both = (xs: readonly string[]) => xs.map(name).join(" and ");
+
+/** "Boots +7→+38, M0→M3" */
+export function raiseText(r: Raise): string {
+  const parts = [r.enh && `+${r.enh[0]}→+${r.enh[1]}`, r.refine && `M${r.refine[0]}→M${r.refine[1]}`].filter(Boolean);
+  return `${name(r.slot)} ${parts.join(", ")}`;
+}
+
+/** One hero's instruction: "Jabel (cavalry): upgrade Boots +7→+38, M0→M3 and Helmet M1→M3; hold Chest and Gloves." */
+export function fixText(h: Hero, f: HeroFix): string {
+  return `${h.name} (${f.troop}): upgrade ${f.raise.map(raiseText).join(" and ")}; hold ${both(f.off)}.`;
+}
+
+/** A message an officer can paste to the player. */
+export function fixMessage(heroes: Hero[]): string | null {
+  const lines = heroes.flatMap((h) => { const f = heroFix(h); return f ? [`• ${fixText(h, f)}`] : []; });
+  if (!lines.length) return null;
+  return ["Hero gear tip: put gear XP and forgehammers into each hero's two main pieces (infantry: chest and gloves; cavalry and archers: helmet and boots) until they're ahead of the other two.",
+    ...lines].join("\n");
+}

@@ -5,11 +5,12 @@ import { gearSummary, troopLabel, type TroopType } from "@/lib/profile";
 import { cn } from "@/lib/utils";
 import { Columns, Section, Subhead } from "./kit";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table";
-import { HeroCard, RARITY, rarityOf } from "./HeroCard";
+import { GearLegend, HeroCard, RARITY, rarityOf } from "./HeroCard";
 import type { Hero } from "@/lib/profile";
 import { Avatar } from "./Avatar";
 import { Arrow } from "./Delta";
-import { auditLineup } from "@/lib/gearFocus";
+import { auditLineup, fixMessage } from "@/lib/gearFocus";
+import { CopyButton } from "./CopyButton";
 import { EDGE, NUM, TH } from "./table-kit";
 
 
@@ -19,6 +20,7 @@ const troop = (t: TroopType | null) =>
 export function MemberProfileSections({ p }: { p: MemberProfile }) {
   const g = gearSummary(p.heroes);
   const focus = auditLineup(p.heroes);
+  const msg = fixMessage(p.heroes);
   const facts: [string, React.ReactNode][] = [
     ["Best troops", troopLabel(p.troops)],
     ["Infantry", troop(p.troops?.infantry ?? null)],
@@ -34,23 +36,24 @@ export function MemberProfileSections({ p }: { p: MemberProfile }) {
         title="Arena defense heroes"
         description={<>
           Average enhancement +{g.avgEnh?.toFixed(0) ?? "–"} · average mastery {g.avgRefine?.toFixed(1) ?? "–"} ·
-          average exclusive Lv {g.avgExcl?.toFixed(1) ?? "–"}. Hover a piece for details.
-          {" "}<span className="whitespace-nowrap"><i aria-hidden className="mr-1 inline-block size-1.5 rounded-full bg-foreground align-middle" />focus piece</span>
-          {" "}(infantry: chest and gloves; cavalry and archers: helmet and boots)
-          {focus.issues.length > 0 && <>; <span className="font-mono font-bold text-warn">!</span> marks an off piece ahead of one</>}.
+          average exclusive Lv {g.avgExcl?.toFixed(1) ?? "–"}. Gear XP and forgehammers should go into each hero&apos;s two main pieces
+          (infantry: chest and gloves; cavalry and archers: helmet and boots). Hover a piece for details.
+          {focus.issues.length > 0 && <GearLegend className="mt-2.5" />}
         </>}
         action={<RarityCounts heroes={p.heroes} />}
       >
+        {focus.issues.length > 0 && (
+          <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg border border-warn/35 bg-warn-soft px-3 py-2.5 text-[13px]">
+            <span className="font-medium">Gear focus</span>
+            <span className="text-muted-foreground">XP on main <b className="font-mono font-semibold text-foreground">{Math.round(focus.enhFocus ?? 0)}%</b></span>
+            <span className="text-muted-foreground">Forge on main <b className="font-mono font-semibold text-foreground">{Math.round(focus.refineFocus ?? 0)}%</b></span>
+            <span className="text-muted-foreground">{new Set(focus.issues.map((i) => i.hero)).size} of {p.heroes.length} heroes to rebalance</span>
+            {msg && <CopyButton text={msg} label="Copy message" className="ml-auto bg-card" />}
+          </div>
+        )}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {p.heroes.map((h) => <HeroCard key={h.id} h={h} />)}
         </div>
-        {focus.issues.length > 0 && (
-          <div className="mt-3 rounded-lg border border-warn/40 bg-warn-soft px-3 py-2 text-[13px]">
-            <span className="font-medium">Gear focus:</span>{" "}
-            {Math.round(focus.enhFocus ?? 0)}% of gear XP and {Math.round(focus.refineFocus ?? 0)}% of forgehammer levels sit on focus pieces.{" "}
-            {new Set(focus.issues.map((i) => i.hero)).size} of {p.heroes.length} heroes have an off piece (<span className="font-mono font-bold text-warn">!</span>) ahead of a focus piece; hover a piece for details.
-          </div>
-        )}
       </Section>
 
       <Columns>
