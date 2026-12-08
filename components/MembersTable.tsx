@@ -7,7 +7,7 @@ import { NO_ALLIANCE } from "@/lib/config";
 import { fmt, idleText, pct } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { MemberLink } from "./Avatar";
-import { Delta, RankMove } from "./Delta";
+import { Arrow, Delta, RankMove } from "./Delta";
 import { EDGE, NUM, SortHead, STICKY } from "./table-kit";
 import { Sparkline, sharedDomain, type PctDomain } from "./Sparkline";
 import { Badge } from "./ui/badge";
@@ -65,7 +65,7 @@ const COLS: Col[] = [
         <MemberLink uid={m.uid} name={m.name} avatar={m.avatar} sub={<StatusOrId m={m} />} />
       </div>) },
   { k: "rank", label: "Rank", hide: MD, cell: (m) => <Rank m={m} /> },
-  { k: "tc", label: "TC", num: true, hide: LG, cell: (m) => <>{m.tc ?? "–"}{m.tc30 != null && m.tc30 > 0 && <> <span className="text-good" title={`+${m.tc30} in 30d`}>▲{m.tc30}</span></>}</> },
+  { k: "tc", label: "TC", num: true, hide: LG, cell: (m) => <>{m.tc ?? "–"}{m.tc30 != null && m.tc30 > 0 && <> <span className="text-good" title={`+${m.tc30} in 30d`}><Arrow up />{m.tc30}</span></>}</> },
   { k: "power", label: "Power", num: true, cell: (m) => fmt(m.power) },
   { k: "growthPct", label: "Tracked growth", hide: MD, title: "Power since they were first tracked (up to 90 days). Every row uses the same % scale, so steeper means faster growth.",
     cell: (m, domain) => m.growthPct == null

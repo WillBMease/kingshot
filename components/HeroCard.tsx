@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import { Footprints, Hand, HardHat, Shirt, Swords, type LucideIcon } from "lucide-react";
 import type { GearPiece, Hero } from "@/lib/profile";
 import { avatarSrc } from "@/lib/format";
+import { auditHero, isFocusSlot } from "@/lib/gearFocus";
 import { cn } from "@/lib/utils";
 import { Avatar } from "./Avatar";
 
@@ -26,8 +27,10 @@ export function rarityOf(p: GearPiece): Rarity {
 const SLOT: Record<string, LucideIcon> = { Helmet: HardHat, Gloves: Hand, Armor: Shirt, Boots: Footprints };
 
 /** A square gear tile tinted by rarity: slot icon, +enhancement and mastery level. */
-function Tile({ rarity, icon: Icon, top, bottom, title }: {
+function Tile({ rarity, icon: Icon, top, bottom, title, focus, flag }: {
   rarity: Rarity; icon: LucideIcon; top: string | null; bottom: string | null; title: string;
+  focus?: boolean; // one of the hero's two focus pieces for gear XP and forgehammers
+  flag?: boolean;  // an off piece that's ahead of a focus piece
 }) {
   const c = RARITY[rarity].color;
   return (
@@ -39,6 +42,12 @@ function Tile({ rarity, icon: Icon, top, bottom, title }: {
         "shadow-[inset_0_1px_0_color-mix(in_oklab,var(--q)_35%,transparent),inset_0_-10px_14px_-8px_rgb(0_0_0/0.55)]",
         rarity === "red" && "ring-1 ring-[color-mix(in_oklab,var(--q)_45%,transparent)]",
       )}>
+      {focus && (
+        <span aria-hidden className="absolute top-1 left-1 size-1.5 rounded-full bg-white shadow-[0_0_0_1px_rgb(0_0_0/0.5)]" />
+      )}
+      {flag && (
+        <span aria-hidden className="absolute top-0.5 left-1 font-mono text-[11px] leading-none font-bold text-warn [text-shadow:0_1px_2px_rgb(0_0_0/0.8)]">!</span>
+      )}
       {top && (
         <span className="absolute top-0.5 right-1 font-mono text-[11px] font-bold text-white [text-shadow:0_1px_2px_rgb(0_0_0/0.8)]">{top}</span>
       )}
@@ -52,6 +61,7 @@ function Tile({ rarity, icon: Icon, top, bottom, title }: {
 
 export function HeroCard({ h }: { h: Hero }) {
   const pieces = ["Helmet", "Gloves", "Armor", "Boots"].map((slot) => h.gear.find((g) => g.slot === slot) ?? null);
+  const ahead = new Set(auditHero(h)?.issues.map((i) => i.off.slot));
   return (
     <article className="rounded-lg border bg-well p-3">
       <header className="mb-3 flex items-center gap-2.5">
@@ -71,7 +81,9 @@ export function HeroCard({ h }: { h: Hero }) {
         {pieces.map((p, i) => p ? (
           <Tile key={p.slot} rarity={rarityOf(p)} icon={SLOT[p.slot] ?? Shirt}
             top={p.enh ? `+${p.enh}` : null} bottom={`M${p.refine ?? 0}`}
-            title={`${p.name} (${p.slot}) · ${p.red ? "Red" : p.label ?? p.quality ?? "?"} · +${p.enh ?? 0} · mastery ${p.refine ?? 0}${p.troop ? ` · ${p.troop}` : ""}`} />
+            focus={isFocusSlot(h, p.slot) === true} flag={ahead.has(p.slot)}
+            title={`${p.name} (${p.slot}) · ${p.red ? "Red" : p.label ?? p.quality ?? "?"} · +${p.enh ?? 0} · mastery ${p.refine ?? 0}${p.troop ? ` · ${p.troop}` : ""}${
+              isFocusSlot(h, p.slot) ? " · focus piece" : ahead.has(p.slot) ? " · off piece ahead of a focus piece" : ""}`} />
         ) : (
           <div key={i} className="aspect-square rounded-md border border-dashed" title="Empty slot" />
         ))}

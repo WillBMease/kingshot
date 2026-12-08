@@ -8,6 +8,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from ".
 import { HeroCard, RARITY, rarityOf } from "./HeroCard";
 import type { Hero } from "@/lib/profile";
 import { Avatar } from "./Avatar";
+import { Arrow } from "./Delta";
+import { auditLineup, issueText } from "@/lib/gearFocus";
 import { EDGE, NUM, TH } from "./table-kit";
 
 
@@ -16,6 +18,7 @@ const troop = (t: TroopType | null) =>
 
 export function MemberProfileSections({ p }: { p: MemberProfile }) {
   const g = gearSummary(p.heroes);
+  const focus = auditLineup(p.heroes);
   const facts: [string, React.ReactNode][] = [
     ["Best troops", troopLabel(p.troops)],
     ["Infantry", troop(p.troops?.infantry ?? null)],
@@ -32,12 +35,25 @@ export function MemberProfileSections({ p }: { p: MemberProfile }) {
         description={<>
           Average enhancement +{g.avgEnh?.toFixed(0) ?? "–"} · average mastery {g.avgRefine?.toFixed(1) ?? "–"} ·
           average exclusive Lv {g.avgExcl?.toFixed(1) ?? "–"}. Hover a piece for details.
+          {" "}<span className="whitespace-nowrap"><i aria-hidden className="mr-1 inline-block size-1.5 rounded-full bg-foreground align-middle" />focus piece</span>
+          {" "}(infantry: chest and gloves; cavalry and archers: helmet and boots)
+          {focus.issues.length > 0 && <>; <span className="font-mono font-bold text-warn">!</span> marks an off piece ahead of one</>}.
         </>}
         action={<RarityCounts heroes={p.heroes} />}
       >
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {p.heroes.map((h) => <HeroCard key={h.id} h={h} />)}
         </div>
+        {focus.issues.length > 0 && (
+          <div className="mt-3 rounded-lg border border-warn/40 bg-warn-soft px-3 py-2 text-[13px]">
+            <div className="mb-1 font-medium">Gear focus: worth reforging or rebalancing</div>
+            <ul className="grid gap-0.5">
+              {focus.issues.map((i) => (
+                <li key={`${i.hero}-${i.off.slot}`}><span className="font-medium">{i.hero}</span> <span className="text-muted-foreground">({i.troop})</span>: {issueText(i)}</li>
+              ))}
+            </ul>
+          </div>
+        )}
       </Section>
 
       <Columns>
@@ -59,7 +75,7 @@ export function MemberProfileSections({ p }: { p: MemberProfile }) {
                   <TableCell className={NUM}>{b.rank ? `#${b.rank}` : "–"}</TableCell>
                   <TableCell className={NUM}>
                     {b.was != null && b.rank != null && b.was !== b.rank
-                      ? <span className={b.rank < b.was ? "text-good" : "text-bad"}>{b.rank < b.was ? "▲" : "▼"} {Math.abs(b.was - b.rank)}</span>
+                      ? <span className={b.rank < b.was ? "text-good" : "text-bad"}><Arrow up={b.rank < b.was} />{Math.abs(b.was - b.rank)}</span>
                       : <span className="text-muted-foreground">–</span>}
                   </TableCell>
                 </TableRow>
