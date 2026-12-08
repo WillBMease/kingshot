@@ -2,10 +2,10 @@
 // off pieces (helmet/boots for infantry, chest/gloves for cavalry and archers) ahead of the pieces
 // that matter, so they know what to reforge or rebalance.
 import type { ReadinessRow } from "@/lib/readiness";
-import { issueText } from "@/lib/gearFocus";
 import { cn } from "@/lib/utils";
 import { Section } from "./kit";
 import { MemberLink } from "./Avatar";
+import { HeroGearStrip } from "./HeroCard";
 import { ShowMore } from "./ShowMore";
 import { EDGE, NUM, TH } from "./table-kit";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table";
@@ -24,38 +24,32 @@ export function GearFocusSection({ rows }: { rows: ReadinessRow[] }) {
     <Section title="Gear focus" flush description={<>
       Gear XP and forgehammers belong on two pieces per hero. {FOCUS_RULE}{" "}
       {flagged.length
-        ? <>{flagged.length} of {rows.length} members have an off piece ahead of a focus piece: candidates to reforge or move investment.</>
+        ? <>{flagged.length} of {rows.length} members have an off piece ahead of a focus piece: candidates to reforge or move investment. Each hero shows its two focus pieces first, then its off pieces; an orange ! marks an off piece that&apos;s ahead of a focus piece.</>
         : <>Every profiled member has their focus pieces ahead.</>}
     </>}>
       {flagged.length > 0 && (
         <ShowMore rows={flagged.length} noun="members" wide={15}>
-          <Table className={EDGE}>
-            <TableHeader>
+          <Table className={cn(EDGE, "max-md:block max-md:[&_tbody]:block")}>
+            <TableHeader className="max-md:hidden">
               <TableRow className="hover:bg-transparent">
                 <TableHead className={TH}>Member</TableHead>
                 <TableHead className={cn(TH, NUM)} title="Share of enhancement levels on focus pieces">XP focus</TableHead>
                 <TableHead className={cn(TH, NUM)} title="Share of mastery levels on focus pieces">Forge focus</TableHead>
-                <TableHead className={TH}>Ahead of where it should be</TableHead>
+                <TableHead className={TH}>Heroes to rebalance</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {flagged.map((r) => (
-                <TableRow key={r.uid}>
+                <TableRow key={r.uid} className="max-md:grid max-md:grid-cols-[1fr_auto_auto] max-md:items-center">
                   <TableCell className="align-top">
                     <MemberLink uid={r.uid} name={r.name} avatar={r.avatar} size={28} sub={r.rank != null ? `R${r.rank}` : undefined} />
                   </TableCell>
-                  <TableCell className={cn(NUM, "align-top font-mono", tone(r.gear.enhFocus))}>{pct(r.gear.enhFocus)}</TableCell>
-                  <TableCell className={cn(NUM, "align-top font-mono", tone(r.gear.refineFocus))}>{pct(r.gear.refineFocus)}</TableCell>
-                  <TableCell className="align-top text-[13px] whitespace-normal">
-                    <ul className="grid gap-0.5">
-                      {r.gear.issues.slice(0, 3).map((i) => (
-                        <li key={`${i.hero}-${i.off.slot}`}>
-                          <span className="font-medium">{i.hero}</span>{" "}
-                          <span className="text-muted-foreground">({i.troop})</span>: {issueText(i)}
-                        </li>
-                      ))}
-                      {r.gear.issues.length > 3 && <li className="text-muted-foreground">and {r.gear.issues.length - 3} more</li>}
-                    </ul>
+                  <TableCell className={cn(NUM, "align-top font-mono", tone(r.gear.enhFocus))}><span className="mr-1 font-sans text-[11px] text-muted-foreground md:hidden">XP</span>{pct(r.gear.enhFocus)}</TableCell>
+                  <TableCell className={cn(NUM, "align-top font-mono", tone(r.gear.refineFocus))}><span className="mr-1 font-sans text-[11px] text-muted-foreground md:hidden">Forge</span>{pct(r.gear.refineFocus)}</TableCell>
+                  <TableCell className="align-top whitespace-normal max-md:col-span-3 max-md:pt-0">
+                    <div className="flex flex-wrap gap-2">
+                      {r.gearHeroes.map((h) => <HeroGearStrip key={h.id} h={h} />)}
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}

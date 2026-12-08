@@ -1,6 +1,6 @@
 // Views over full member profiles: alliance combat readiness and one member's heroes/gear history.
 import { db, type ProfileRow, type SnapshotRow } from "./db.ts";
-import { auditLineup, type GearAudit } from "./gearFocus.ts";
+import { auditHero, auditLineup, type GearAudit } from "./gearFocus.ts";
 import { dayKey } from "./days.ts";
 import { avatarSrc } from "./format.ts";
 import {
@@ -52,6 +52,7 @@ export type ReadinessRow = {
   govGearHidden: boolean | null; govGearScore: number | null;
   powerRank: number | null; killsRank: number | null;
   gear: GearAudit;
+  gearHeroes: Hero[]; // heroes with an off piece ahead of a focus piece, for the gear focus view
 };
 
 export type Readiness = {
@@ -92,6 +93,7 @@ export async function getReadiness(tag: string): Promise<Readiness | null> {
       govGearHidden: r.gov_gear_hidden, govGearScore: gear ? gear.reduce((a, i) => a + (i.score ?? 0), 0) : null,
       powerRank: board(i, "Personal Power"), killsRank: board(i, "Kill Count"),
       gear: auditLineup(heroes),
+      gearHeroes: heroes.filter((h) => auditHero(h)?.issues.length),
     };
   });
 

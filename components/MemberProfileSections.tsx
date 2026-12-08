@@ -9,7 +9,7 @@ import { HeroCard, RARITY, rarityOf } from "./HeroCard";
 import type { Hero } from "@/lib/profile";
 import { Avatar } from "./Avatar";
 import { Arrow } from "./Delta";
-import { auditLineup, issueText } from "@/lib/gearFocus";
+import { auditLineup } from "@/lib/gearFocus";
 import { EDGE, NUM, TH } from "./table-kit";
 
 
@@ -46,12 +46,9 @@ export function MemberProfileSections({ p }: { p: MemberProfile }) {
         </div>
         {focus.issues.length > 0 && (
           <div className="mt-3 rounded-lg border border-warn/40 bg-warn-soft px-3 py-2 text-[13px]">
-            <div className="mb-1 font-medium">Gear focus: worth reforging or rebalancing</div>
-            <ul className="grid gap-0.5">
-              {focus.issues.map((i) => (
-                <li key={`${i.hero}-${i.off.slot}`}><span className="font-medium">{i.hero}</span> <span className="text-muted-foreground">({i.troop})</span>: {issueText(i)}</li>
-              ))}
-            </ul>
+            <span className="font-medium">Gear focus:</span>{" "}
+            {Math.round(focus.enhFocus ?? 0)}% of gear XP and {Math.round(focus.refineFocus ?? 0)}% of forgehammer levels sit on focus pieces.{" "}
+            {new Set(focus.issues.map((i) => i.hero)).size} of {p.heroes.length} heroes have an off piece (<span className="font-mono font-bold text-warn">!</span>) ahead of a focus piece; hover a piece for details.
           </div>
         )}
       </Section>

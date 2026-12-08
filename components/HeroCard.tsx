@@ -1,8 +1,8 @@
-import type { CSSProperties } from "react";
+import { Fragment, type CSSProperties } from "react";
 import { Footprints, Hand, HardHat, Shirt, Swords, type LucideIcon } from "lucide-react";
 import type { GearPiece, Hero } from "@/lib/profile";
 import { avatarSrc } from "@/lib/format";
-import { auditHero, isFocusSlot } from "@/lib/gearFocus";
+import { auditHero, FOCUS, heroTroop, isFocusSlot, issueText, SLOT_NAME } from "@/lib/gearFocus";
 import { cn } from "@/lib/utils";
 import { Avatar } from "./Avatar";
 
@@ -59,8 +59,51 @@ function Tile({ rarity, icon: Icon, top, bottom, title, focus, flag }: {
   );
 }
 
+const SLOTS = ["Helmet", "Gloves", "Armor", "Boots"] as const;
+
+function pieceTitle(h: Hero, p: GearPiece, ahead: boolean) {
+  return `${p.name} (${SLOT_NAME[p.slot] ?? p.slot}) · ${p.red ? "Red" : p.label ?? p.quality ?? "?"} · +${p.enh ?? 0} · mastery ${p.refine ?? 0}${p.troop ? ` · ${p.troop}` : ""}${
+    isFocusSlot(h, p.slot) ? " · focus piece" : ahead ? " · off piece ahead of a focus piece" : ""}`;
+}
+
+/** A compact hero + its four gear pieces, with focus dots and "!" on off pieces that are ahead. */
+export function HeroGearStrip({ h }: { h: Hero }) {
+  const audit = auditHero(h);
+  const ahead = new Set(audit?.issues.map((i) => i.off.slot));
+  const troop = heroTroop(h);
+  // focus pieces first, then the off pieces, split by a divider
+  const focus: readonly string[] = (troop && FOCUS[troop]) || [];
+  const order = [...focus, ...SLOTS.filter((s) => !focus.includes(s))];
+  return (
+    <div className="flex items-center gap-2 rounded-lg border bg-well p-1.5 pr-2"
+      title={audit?.issues.map(issueText).join("\n")}>
+      <Avatar src={avatarSrc(h.icon)} name={h.name} size={36} />
+      <div className="w-16 min-w-0 leading-tight sm:w-20">
+        <div className="truncate text-[13px] font-semibold">{h.name}</div>
+        <div className="text-[11.5px] text-muted-foreground capitalize">{troop ?? "–"}</div>
+      </div>
+      <div className="flex items-center gap-1">
+        {order.map((slot, i) => {
+          const p = h.gear.find((g) => g.slot === slot);
+          return (
+            <Fragment key={slot}>
+              {i === 2 && <span aria-hidden className="mx-0.5 h-8 w-px bg-border" />}
+              {p ? (
+                <div className="w-11">
+                  <Tile rarity={rarityOf(p)} icon={SLOT[slot] ?? Shirt} top={p.enh ? `+${p.enh}` : null} bottom={`M${p.refine ?? 0}`}
+                    focus={focus.includes(slot)} flag={ahead.has(slot)} title={pieceTitle(h, p, ahead.has(slot))} />
+                </div>
+              ) : <div className="aspect-square w-11 rounded-md border border-dashed" title={`No ${SLOT_NAME[slot]}`} />}
+            </Fragment>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export function HeroCard({ h }: { h: Hero }) {
-  const pieces = ["Helmet", "Gloves", "Armor", "Boots"].map((slot) => h.gear.find((g) => g.slot === slot) ?? null);
+  const pieces = SLOTS.map((slot) => h.gear.find((g) => g.slot === slot) ?? null);
   const ahead = new Set(auditHero(h)?.issues.map((i) => i.off.slot));
   return (
     <article className="rounded-lg border bg-well p-3">
@@ -82,8 +125,7 @@ export function HeroCard({ h }: { h: Hero }) {
           <Tile key={p.slot} rarity={rarityOf(p)} icon={SLOT[p.slot] ?? Shirt}
             top={p.enh ? `+${p.enh}` : null} bottom={`M${p.refine ?? 0}`}
             focus={isFocusSlot(h, p.slot) === true} flag={ahead.has(p.slot)}
-            title={`${p.name} (${p.slot}) · ${p.red ? "Red" : p.label ?? p.quality ?? "?"} · +${p.enh ?? 0} · mastery ${p.refine ?? 0}${p.troop ? ` · ${p.troop}` : ""}${
-              isFocusSlot(h, p.slot) ? " · focus piece" : ahead.has(p.slot) ? " · off piece ahead of a focus piece" : ""}`} />
+            title={pieceTitle(h, p, ahead.has(p.slot))} />
         ) : (
           <div key={i} className="aspect-square rounded-md border border-dashed" title="Empty slot" />
         ))}
