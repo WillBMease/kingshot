@@ -1,5 +1,6 @@
 "use client";
 
+import { dayKey } from "@/lib/days";
 import { useMemo, useState } from "react";
 import type { ReadinessRow } from "@/lib/readiness";
 import { fmt } from "@/lib/format";
@@ -37,9 +38,10 @@ const COLS: { k: Key | null; label: string; title?: string; num?: boolean; asc?:
   { k: "avgRefine", label: "Mastery", title: "Average mastery forging level", num: true, hide: "hidden lg:table-cell", cell: (r) => r.avgRefine?.toFixed(1) ?? "–" },
   { k: "avgExcl", label: "Excl", title: "Average exclusive gear level", num: true, hide: "hidden lg:table-cell", cell: (r) => r.avgExcl?.toFixed(1) ?? "–" },
   { k: "govStep", label: "Gov gear", title: "Typical governor gear piece. ~ = hidden in game, estimated from Molten Fort progress", num: true, hide: "hidden lg:table-cell",
-    cell: (r) => <Est v={r.govStepLabel} est={r.gearEst} title={r.govGearScore != null ? `Gear score ${fmt(r.govGearScore)}` : undefined} /> },
+    cell: (r) => <Est v={r.govStepLabel} est={r.gearEst} seen={r.gearSeen}
+      title={r.govGearScore != null ? `Gear score ${fmt(r.govGearScore)}` : undefined} /> },
   { k: "charmAvg", label: "Charms", title: "Average governor charm level. ~ = hidden in game, estimated from Crystal Cave progress", num: true, hide: "hidden lg:table-cell",
-    cell: (r) => <Est v={r.charmAvg != null ? r.charmAvg.toFixed(1) : null} est={r.charmEst} /> },
+    cell: (r) => <Est v={r.charmAvg != null ? r.charmAvg.toFixed(1) : null} est={r.charmEst} seen={r.gearSeen} /> },
   { k: "powerRank", label: "Power #", title: "Kingdom rank by personal power", num: true, asc: true, hide: "hidden lg:table-cell", cell: (r) => (r.powerRank ? `#${r.powerRank}` : "–") },
   { k: "killsRank", label: "Kills #", title: "Kingdom rank by kills", num: true, asc: true, hide: "hidden lg:table-cell", cell: (r) => (r.killsRank ? `#${r.killsRank}` : "–") },
 ];
@@ -95,10 +97,13 @@ export function ReadinessTable({ rows }: { rows: ReadinessRow[] }) {
   );
 }
 
-/** A value that may be an estimate: estimates are muted with a leading ~. */
-function Est({ v, est, title }: { v: string | null; est: boolean; title?: string }) {
+/** A value that may be an estimate (muted, leading ~) or last seen before the player hid it (dotted underline). */
+function Est({ v, est, seen, title }: { v: string | null; est: boolean; seen?: string | null; title?: string }) {
   if (v == null) return <span className="text-muted-foreground">–</span>;
-  return est
-    ? <span className="whitespace-nowrap text-muted-foreground" title="Hidden in game; estimated from Mystic Trial progress">~{v}</span>
-    : <span className="whitespace-nowrap" title={title}>{v}</span>;
+  if (est) return <span className="whitespace-nowrap text-muted-foreground" title="Hidden in game; estimated from Mystic Trial progress">~{v}</span>;
+  if (seen) return (
+    <span className="whitespace-nowrap underline decoration-muted-foreground/60 decoration-dotted underline-offset-4"
+      title={`Hidden in game now; last seen visible ${dayKey(seen)}`}>{v}</span>
+  );
+  return <span className="whitespace-nowrap" title={title}>{v}</span>;
 }

@@ -98,10 +98,10 @@ export function MemberProfileSections({ p }: { p: MemberProfile }) {
 
       <Section
         title="Governor gear & charms"
-        description={p.govGear && !p.govGearHidden ? "Each piece boosts one troop type; the three numbers under a piece are its charm levels." : undefined}
+        description={p.govGear ? "Each piece boosts one troop type; the three numbers under a piece are its charm levels." : undefined}
       >
-        {p.govGear && !p.govGearHidden
-          ? <GovGearPanel items={p.govGear} />
+        {p.govGear
+          ? <GovGearPanel items={p.govGear} seenAt={p.govGearSeen} />
           : p.govEstimate
             ? <GovEstimateCard e={p.govEstimate} />
             : <p className="text-muted-foreground">This player hides their governor gear in game.</p>}

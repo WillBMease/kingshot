@@ -49,3 +49,11 @@ export function govRarity(i: GovGearItem): "red" | "gold" | "purple" | "blue" | 
   const q = i.quality ?? 0;
   return q >= 6 ? "red" : q === 5 ? "gold" : q === 4 ? "purple" : q === 3 ? "blue" : q === 2 ? "green" : "grey";
 }
+
+/** The API names governor gear tiers by color; players know them by rarity (Gold = Mythic). */
+const TIER_NAMES: Record<string, string> = { Green: "Uncommon", Blue: "Rare", Purple: "Epic", Gold: "Mythic", Red: "Legendary" };
+export function tierName(tier: string | null): string {
+  if (!tier) return "–";
+  const [color, ...rest] = tier.split(" ");
+  return [TIER_NAMES[color] ?? color, ...rest].join(" ");
+}

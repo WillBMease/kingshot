@@ -1,9 +1,10 @@
 // Estimates of hidden governor gear and charms from public Mystic Trial progress.
-// Molten Fort counts only governor gear stats and Crystal Cave only governor charm stats, so how far a
-// player has cleared each tracks those systems closely. We fit a straight line on players who show their
-// gear (average gear step vs Molten Fort, average charm level vs Crystal Cave) and read hidden players off it.
+// Molten Fort mostly tests governor gear and Crystal Cave governor charms, so how far a player has cleared
+// each tracks those systems. We fit a straight line on players who show their gear (average gear step vs
+// Molten Fort, average charm level vs Crystal Cave) and read hidden players off it. The likely range comes from how far off the line players at similar progress are: tight
+// for most, wide at the top, where hero strength also moves Molten Fort results.
 import type { GovGearItem, Leaderboard } from "./profile.ts";
-import { charmSummary } from "./govGear.ts";
+import { charmSummary, tierName } from "./govGear.ts";
 
 export const MOLTEN_FORT = 25;
 export const CRYSTAL_CAVE = 23;
@@ -22,7 +23,10 @@ export function trialLabel(boards: Leaderboard[] | undefined, type: number): str
 export const gearStep = (items: GovGearItem[]) =>
   items.length ? items.reduce((a, i) => a + (i.level ?? 0), 0) / items.length : null;
 
-export type Fit = { a: number; b: number; se: number; r2: number; n: number; minX: number; maxX: number };
+export type Fit = {
+  a: number; b: number; se: number; r2: number; n: number; minX: number; maxX: number;
+  res: [number, number][]; // each calibration point's x and how far it sits from the line
+};
 
 export function fitLine(pts: [number, number][]): Fit | null {
   const n = pts.length;
@@ -34,12 +38,15 @@ export function fitLine(pts: [number, number][]): Fit | null {
   const ss = pts.reduce((s, p) => s + (p[1] - (a + b * p[0])) ** 2, 0);
   const st = pts.reduce((s, p) => s + (p[1] - my) ** 2, 0);
   const xs = pts.map((p) => p[0]);
-  return { a, b, se: Math.sqrt(ss / (n - 2)), r2: st ? 1 - ss / st : 0, n, minX: Math.min(...xs), maxX: Math.max(...xs) };
+  return {
+    a, b, se: Math.sqrt(ss / (n - 2)), r2: st ? 1 - ss / st : 0, n, minX: Math.min(...xs), maxX: Math.max(...xs),
+    res: pts.map((p) => [p[0], p[1] - (a + b * p[0])]),
+  };
 }
 
 export type GovCalibration = {
-  gear: Fit | null;
-  charm: Fit | null;
+  gear: Fit | null;  // average gear step vs Molten Fort
+  charm: Fit | null; // average charm level vs Crystal Cave
   ladder: [number, string][]; // gear step → in-game name, as seen on visible players
 };
 
@@ -68,7 +75,7 @@ export function calibrate(samples: { boards: Leaderboard[] | undefined; items: G
   return { gear: fitLine(gear), charm: fitLine(charm), ladder: [...ladder].sort((x, y) => x[0] - y[0]) };
 }
 
-const stepName = (tier: string, star: number | null) => (star ? `${tier} ${star}★` : tier);
+const stepName = (tier: string, star: number | null) => (star ? `${tierName(tier)} ${star}★` : tierName(tier));
 
 /** In-game name for an average gear step, e.g. 9.2 → "Purple 2★"; above anything seen → "above Gold 1★". */
 export function stepLabel(step: number, ladder: [number, string][]): string {
@@ -87,13 +94,20 @@ export type Estimate = {
 };
 export type GovEstimate = { gear: (Estimate & { label: string; range: string }) | null; charm: Estimate | null; cal: GovCalibration };
 
-const SPREAD = 1.5; // ± standard errors for the likely range (~87% of players)
+const SPREAD = 1.5; // ± that many typical misses for the likely range
+const NEAR = 8;     // calibration points nearest in progress used to judge the miss size
 
-function predict(f: Fit | null, x: number | null, basis: string | null, floor = 0): Estimate | null {
+/** Typical miss (RMS) of the NEAR calibration points closest in progress to x, never below the overall one. */
+function localSe(f: Fit, x: number): number {
+  const near = [...f.res].sort((p, q) => Math.abs(p[0] - x) - Math.abs(q[0] - x)).slice(0, NEAR);
+  return Math.max(f.se, Math.sqrt(near.reduce((s, r) => s + r[1] ** 2, 0) / near.length));
+}
+
+export function predict(f: Fit | null, x: number | null, basis: string | null, floor = 0): Estimate | null {
   if (!f || x == null) return null;
   const v = Math.max(floor, f.a + f.b * x);
   const beyond = x > f.maxX + 0.1 * (f.maxX - f.minX);
-  const half = SPREAD * f.se * (beyond ? 1.5 : 1); // widen past the calibrated range
+  const half = SPREAD * localSe(f, x) * (beyond ? 1.5 : 1); // widen past the calibrated range
   return { value: v, lo: Math.max(floor, v - half), hi: v + half, basis: basis ?? "", beyond };
 }
 

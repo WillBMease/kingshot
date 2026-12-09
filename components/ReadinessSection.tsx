@@ -17,8 +17,8 @@ export function ReadinessSection({ r }: { r: Readiness }) {
     <>
       <Section title="Combat readiness" flush description={<>
         From full profiles captured {when(r.takenAt)}: {r.coverage.profiled} of {r.coverage.members} members,
-        {" "}{r.coverage.gearVisible} showing governor gear. For the rest, gov gear and charms marked ~ are
-        estimates from Molten Fort and Crystal Cave progress. Tap a column to sort.
+        {" "}{r.coverage.gearVisible} showing governor gear. For the rest, dotted values are their gear as last
+        seen visible, and values marked ~ are estimates from Molten Fort and Crystal Cave progress (rougher for the strongest players). Tap a column to sort.
       </>}>
         <ReadinessTable rows={r.rows} />
       </Section>

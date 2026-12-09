@@ -54,6 +54,7 @@ export type ReadinessRow = {
   govGearHidden: boolean | null; govGearScore: number | null; charmAvg: number | null;
   govStep: number | null; govStepLabel: string | null; // actual, or estimated from Molten Fort when hidden
   charmEst: boolean; gearEst: boolean;                   // true when the value above is an estimate
+  gearSeen: string | null;                               // hidden now: when the gear shown was last visible
   powerRank: number | null; killsRank: number | null;
   gear: GearAudit;
   gearHeroes: Hero[]; // heroes with an off piece ahead of a focus piece, for the gear focus view
@@ -83,12 +84,29 @@ export async function govCalibration(): Promise<GovCalibration> {
   return cal;
 }
 
+/** Each player's most recent governor gear from a snapshot where it was visible, and when that was. */
+export async function lastSeenGear(uids: number[]): Promise<Map<number, { items: GovGearItem[]; at: string }>> {
+  if (!uids.length) return new Map();
+  const { rows } = await (await db()).query<{ uid: number; gov_gear_hash: string; taken_at: string }>(
+    `SELECT DISTINCT ON (p.uid) p.uid, p.gov_gear_hash, s.taken_at FROM roster.member_profiles p
+     JOIN roster.snapshots s ON s.id = p.snapshot_id
+     WHERE p.uid = ANY($1::bigint[]) AND p.gov_gear_hash IS NOT NULL ORDER BY p.uid, s.taken_at DESC`, [uids]);
+  const data = await blobs(rows.map((r) => r.gov_gear_hash));
+  return new Map(rows.flatMap((r) => {
+    const items = data.get(r.gov_gear_hash) as GovGearItem[] | undefined;
+    return items?.length ? [[r.uid, { items, at: r.taken_at }]] : [];
+  }));
+}
+
 /** Gear step and charm level: real when visible, estimated from Mystic Trials when hidden. */
-function govFields(gear: GovGearItem[] | null, est: GovEstimate | null, cal: GovCalibration) {
+function govFields(gear: GovGearItem[] | null, seenAt: string | null, est: GovEstimate | null, cal: GovCalibration) {
   const step = gear ? gearStep(gear) : null;
-  if (step != null) return { govStep: step, govStepLabel: stepLabel(step, cal.ladder), gearEst: false, charmAvg: charmSummary(gear)?.avg ?? null, charmEst: false };
+  if (step != null) return {
+    govStep: step, govStepLabel: stepLabel(step, cal.ladder), gearEst: false, gearSeen: seenAt,
+    charmAvg: charmSummary(gear)?.avg ?? null, charmEst: false,
+  };
   return {
-    govStep: est?.gear?.value ?? null, govStepLabel: est?.gear?.label ?? null, gearEst: !!est?.gear,
+    govStep: est?.gear?.value ?? null, govStepLabel: est?.gear?.label ?? null, gearEst: !!est?.gear, gearSeen: null,
     charmAvg: est?.charm?.value ?? null, charmEst: !!est?.charm,
   };
 }
@@ -108,7 +126,9 @@ export async function getReadiness(tag: string): Promise<Readiness | null> {
      WHERE p.snapshot_id = $1`, [snap.id]);
   const { rows: [{ n: members }] } = await pool.query<{ n: number }>(
     "SELECT count(*)::int AS n FROM roster.member_snapshots WHERE snapshot_id = $1", [snap.id]);
-  const [parts, cal] = await Promise.all([profileParts(rows), govCalibration()]);
+  const [parts, cal, seen] = await Promise.all([
+    profileParts(rows), govCalibration(), lastSeenGear(rows.filter((r) => r.gov_gear_hidden).map((r) => r.uid)),
+  ]);
 
   const board = (i: number, name: string) => parts[i].ranks?.boards.find((b) => b.name === name)?.rank ?? null;
   const out: ReadinessRow[] = rows.map((r, i) => {
@@ -120,7 +140,10 @@ export async function getReadiness(tag: string): Promise<Readiness | null> {
       heroes: heroes.map((h) => ({ name: h.name, icon: avatarSrc(h.icon), level: h.level, stars: h.stars, excl: h.excl?.level ?? null })),
       red: g.red, pieces: g.pieces, avgEnh: g.avgEnh, avgRefine: g.avgRefine, avgExcl: g.avgExcl,
       govGearHidden: r.gov_gear_hidden, govGearScore: gear ? gear.reduce((a, i) => a + (i.score ?? 0), 0) : null,
-      ...govFields(gear, r.gov_gear_hidden ? estimateGov(cal, parts[i].ranks?.boards) : null, cal),
+      ...(() => {
+        const old = r.gov_gear_hidden ? seen.get(r.uid) : undefined;
+        return govFields(gear ?? old?.items ?? null, old?.at ?? null, r.gov_gear_hidden && !old ? estimateGov(cal, parts[i].ranks?.boards) : null, cal);
+      })(),
       powerRank: board(i, "Personal Power"), killsRank: board(i, "Kill Count"),
       gear: auditLineup(heroes),
       gearHeroes: heroes.filter((h) => auditHero(h)?.issues.length),
@@ -179,6 +202,7 @@ export type MemberProfile = {
   shieldUntil: string | null; // as of takenAt
   heroes: Hero[]; govGear: GovGearItem[] | null; govGearHidden: boolean | null;
   govEstimate: GovEstimate | null; // from Mystic Trials, when the gear is hidden
+  govGearSeen: string | null;      // hidden now, but govGear is from when it was last visible (this date)
   boards: (Leaderboard & { was: number | null })[];
   changes: HeroChange[];
 };
@@ -218,6 +242,10 @@ export async function getMemberProfile(uid: number): Promise<MemberProfile | nul
   const [p0, p1] = await profileParts([first, last]);
   const heroes = p1.heroes;
 
+  // Hidden now but captured before: show the last gear we saw rather than an estimate.
+  const seen = !p1.gear && last.gov_gear_hidden ? (await lastSeenGear([uid])).get(uid) : undefined;
+  const gear = p1.gear ?? seen?.items ?? null;
+
   const changes = first !== last && p0.heroKey !== p1.heroKey ? heroDiff(p0.heroes, heroes) : [];
 
   const boards = (p1.ranks?.boards ?? []).map((b) => ({
@@ -228,9 +256,10 @@ export async function getMemberProfile(uid: number): Promise<MemberProfile | nul
     takenAt: last.taken_at, firstAt: first.taken_at, tag: last.tag,
     uid, shieldUntil: last.shield_until ? new Date(last.shield_until).toISOString() : null,
     vip: last.vip, troops: p1.troops, coords: last.x != null && last.y != null ? [last.x, last.y] : null,
-    heroes, govGear: p1.gear,
+    heroes, govGear: gear,
     govGearHidden: last.gov_gear_hidden,
-    govEstimate: last.gov_gear_hidden || !p1.gear ? estimateGov(await govCalibration(), p1.ranks?.boards) : null,
+    govGearSeen: seen?.at ?? null,
+    govEstimate: !gear ? estimateGov(await govCalibration(), p1.ranks?.boards) : null,
     boards, changes,
   };
 }

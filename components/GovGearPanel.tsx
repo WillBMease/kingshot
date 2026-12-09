@@ -1,17 +1,22 @@
 import type { CSSProperties } from "react";
 import type { GovGearItem } from "@/lib/profile";
-import { avatarSrc, fmt } from "@/lib/format";
-import { charmLevels, charmSummary, GOV_SLOTS, govRarity, TROOP_LABEL, TROOPS } from "@/lib/govGear";
+import { avatarSrc, fmt, when } from "@/lib/format";
+import { charmLevels, charmSummary, GOV_SLOTS, tierName, govRarity, TROOP_LABEL, TROOPS } from "@/lib/govGear";
 import type { Estimate, Fit, GovEstimate } from "@/lib/govEstimate";
 import { cn } from "@/lib/utils";
 import { RARITY } from "./HeroCard";
 
 /** Governor gear grouped by the troop type each piece boosts, with the three charm levels under each piece. */
-export function GovGearPanel({ items }: { items: GovGearItem[] }) {
+export function GovGearPanel({ items, seenAt }: { items: GovGearItem[]; seenAt?: string | null }) {
   const s = charmSummary(items);
   const score = items.reduce((a, i) => a + (i.score ?? 0), 0);
   return (
     <div className="space-y-3">
+      {seenAt && (
+        <p className="rounded-lg border border-dashed px-3 py-2 text-[13px] text-muted-foreground">
+          Hidden in game now. This is their gear as last seen visible, on {when(seenAt)}; it may have grown since.
+        </p>
+      )}
       <div className="flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-muted-foreground">
         <span>Gear score <b className="font-mono font-semibold text-foreground">{fmt(score)}</b></span>
         {s && s.slots > 0 ? (
@@ -52,7 +57,7 @@ function Piece({ i }: { i: GovGearItem }) {
   const charms = charmLevels(i);
   const stars = i.star ?? 0;
   return (
-    <div className="flex min-w-0 items-center gap-2.5" title={`${i.name} · ${i.tier ?? "?"}${stars ? ` ${stars}★` : ""} · Lv ${i.level ?? 0} · score ${fmt(i.score)}`}>
+    <div className="flex min-w-0 items-center gap-2.5" title={`${i.name} · ${tierName(i.tier)}${stars ? ` ${stars}★` : ""} · Lv ${i.level ?? 0} · score ${fmt(i.score)}`}>
       <div style={{ "--q": c } as CSSProperties}
         className={cn(
           "relative flex size-11 flex-none items-center justify-center overflow-hidden rounded-md border",
@@ -71,7 +76,7 @@ function Piece({ i }: { i: GovGearItem }) {
       <div className="min-w-0 flex-1">
         <div className="truncate text-[12.5px] leading-tight font-medium">{i.name}</div>
         <div className="mt-0.5 truncate text-[11px] leading-tight text-muted-foreground">
-          <span style={{ color: c }}>{i.tier ?? "–"}</span>
+          <span style={{ color: c }}>{tierName(i.tier)}</span>
           {stars > 0 && <span className="ml-1 text-[#e9b949]">{"★".repeat(stars)}</span>}
         </div>
         <div className="mt-1 flex gap-1">
@@ -86,52 +91,47 @@ function Piece({ i }: { i: GovGearItem }) {
   );
 }
 
-/** Hidden governor gear: best guess from Mystic Trial progress, with a likely range and how it was made. */
+/** Hidden governor gear never captured: a best guess from Mystic Trial progress with a likely range. */
 export function GovEstimateCard({ e }: { e: GovEstimate }) {
   const { gear, charm, cal } = e;
   if (!gear && !charm)
     return <p className="text-muted-foreground">This player hides their governor gear, and has no Molten Fort or Crystal Cave result to estimate from.</p>;
-  const fit = (f: Fit | null) => f && `fit on ${f.n} players who show their gear, R² ${f.r2.toFixed(2)}`;
+  const fit = (f: Fit | null, what: string) =>
+    f && `fit on ${f.n} ${what}, R² ${f.r2.toFixed(2)}`;
+  const gearFit = fit(cal.gear, "players who show their gear");
+  const footer = (est: Estimate, note: string | null) =>
+    <>From {est.basis}{est.beyond && " · further than any calibration player"}{note && ` · ${note}`}</>;
   return (
     <div className="space-y-3">
       <p className="text-[13px] text-muted-foreground">
-        Hidden in game. Estimated from Mystic Trials: Molten Fort only counts governor gear and Crystal Cave only counts charms,
-        so progress there tracks them closely.
+        Hidden in game. Estimates come from Mystic Trials: Molten Fort mostly tests governor gear and Crystal Cave charms.
+        Strong heroes also help in Molten Fort, so the range is wider for the strongest players.
       </p>
       <div className="grid gap-2.5 sm:grid-cols-2">
-        <EstTile
-          title="Governor gear" est={gear}
-          main={gear && <>≈ {gear.label}</>}
-          sub={gear && <>typical piece · likely {gear.range}</>}
-          note={fit(cal.gear)}
-        />
-        <EstTile
-          title="Charms" est={charm}
-          main={charm && <>≈ Lv {charm.value.toFixed(1)}</>}
+        <EstTile title="Governor gear" badge="estimate" main={gear && <>≈ {gear.label}</>}
+          sub={gear && <>typical piece · likely {gear.range}</>} footer={gear && footer(gear, gearFit)} />
+        <EstTile title="Charms" badge="estimate" main={charm && <>≈ Lv {charm.value.toFixed(1)}</>}
           sub={charm && <>average charm · likely Lv {charm.lo.toFixed(1)} – {charm.hi.toFixed(1)}</>}
-          note={fit(cal.charm)}
-        />
+          footer={charm && footer(charm, fit(cal.charm, "players who show their charms"))} />
       </div>
     </div>
   );
 }
 
-function EstTile({ title, est, main, sub, note }: {
-  title: string; est: Estimate | null; main: React.ReactNode; sub: React.ReactNode; note: string | null;
+function EstTile({ title, badge, main, sub, footer }: {
+  title: string; badge: string; main: React.ReactNode; sub: React.ReactNode; footer: React.ReactNode;
 }) {
   return (
     <div className="rounded-lg border border-dashed bg-well/60 p-3">
       <div className="flex items-baseline justify-between gap-2 text-[12px]">
         <span className="font-medium">{title}</span>
-        <span className="rounded-full border px-1.5 text-[10.5px] tracking-wide text-muted-foreground uppercase">estimate</span>
+        <span className="rounded-full border px-1.5 text-[10.5px] tracking-wide text-muted-foreground uppercase">{badge}</span>
       </div>
-      {est ? (
+      {main ? (
         <>
           <div className="mt-1.5 font-mono text-[17px] font-semibold">{main}</div>
           <div className="mt-0.5 text-[12px] text-muted-foreground">{sub}</div>
-          <div className="mt-2 text-[11px] text-muted-foreground/80">
-            From {est.basis}{est.beyond && " · further than any visible player, so rougher"}{note && ` · ${note}`}
-          </div>
+          <div className="mt-2 text-[11px] text-muted-foreground/80">{footer}</div>
         </>
       ) : <div className="mt-1.5 text-[12.5px] text-muted-foreground">No trial result to estimate from.</div>}
     </div>
