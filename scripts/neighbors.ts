@@ -155,6 +155,20 @@ async function run(): Promise<{ ok: boolean; message: string }> {
       errors.push(`#${kid}: ${err instanceof Error ? err.message : err}`);
     }
   }
+  // Kingdoms already stored today still get their alliance rosters if those are missing (a retry, or a
+  // run that stopped part-way); storeRosters skips any alliance already done today.
+  const { rows: tops } = await pool.query<{ kid: number; entity: string }>(
+    `SELECT kid, entity FROM roster.kingdom_board_rows WHERE day = $1 AND board = 'alliance_power' AND rank <= $2
+       AND kid <> $3 AND entity IS NOT NULL AND NOT (kid = ANY($4::int[]))`, [day, NEIGHBOR_ALLIANCES, KID, kids]);
+  for (const kid of [...new Set(tops.map((t) => t.kid))]) {
+    try {
+      const r = await storeRosters(pool, kid, tops.filter((t) => t.kid === kid).map((t) => Number(t.entity)));
+      rostersOk += r.ok;
+      rostersFailed += r.failed;
+    } catch (err) {
+      errors.push(`#${kid} rosters: ${err instanceof Error ? err.message : err}`);
+    }
+  }
   let pairs: string;
   try { pairs = await storePairs(pool); } catch (err) { pairs = `KvK pairs: FAILED, ${err instanceof Error ? err.message : err}`; }
   const message = `neighbours: ${stored} kingdoms stored${absent ? `, ${absent} not open` : ""}, ` +
