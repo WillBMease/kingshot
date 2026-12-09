@@ -41,6 +41,9 @@ export const OPPONENT_TOP = 15;
  */
 export const NEIGHBOR_RANGE = 18;
 
+/** Each neighbour's top NEIGHBOR_ALLIANCES alliances get a basic roster daily, so their players can be browsed. */
+export const NEIGHBOR_ALLIANCES = 10;
+
 /** Our tag for a tracked alliance id, or undefined for anyone else. */
 export function tagOfAid(aid: number | null | undefined): string | undefined {
   return aid == null ? undefined : ALLIANCES.find((a) => a.aid === Number(aid))?.tag;

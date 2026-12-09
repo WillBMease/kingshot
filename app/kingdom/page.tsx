@@ -13,6 +13,7 @@ import { Empty, Note, PageHeader, Placeholder, Section, Stat, StatGrid } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EDGE, NUM, TH } from "@/components/table-kit";
 import { ShowMore } from "@/components/ShowMore";
+import { KingdomCompare } from "@/components/KingdomCompare";
 
 export const metadata: Metadata = { title: "Kingdom" };
 
@@ -68,7 +69,8 @@ async function Body() {
     <>
       <PageHeader
         title={<>Kingdom #{k.kid}</>}
-        sub={<>Top 30 alliances by power · as of {when(k.takenAt)} · {k.days} day{k.days === 1 ? "" : "s"} of history</>}
+        sub={<>Top 30 alliances by power · as of {when(k.takenAt)} · {k.days} day{k.days === 1 ? "" : "s"} of history ·{" "}
+          <Link href="#neighbours" className="text-foreground hover:underline hover:underline-offset-2">vs neighbouring kingdoms</Link></>}
       />
 
       <StatGrid cols={4}>
@@ -161,6 +163,8 @@ async function Body() {
           </ShowMore>
         </Section>
       )}
+
+      <KingdomCompare id="neighbours" />
     </>
   );
 }

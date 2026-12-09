@@ -5,7 +5,7 @@ import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import type { Metadata } from "next";
 import { refBase, refFromParams, type AllianceRef, type AllianceTab } from "@/lib/alliance-ref";
-import { CENSUS_TOP, findAlliance, tagOfAid, TRACKED_AIDS, WATCH_TOP } from "@/lib/config";
+import { CENSUS_TOP, findAlliance, KID, tagOfAid, TRACKED_AIDS, WATCH_TOP } from "@/lib/config";
 import { getAllianceSummaries, getDashboard, getWatchDashboard, type Dashboard } from "@/lib/stats";
 import { readLastRun } from "@/lib/lastRun";
 import { when } from "@/lib/format";
@@ -68,7 +68,9 @@ async function Body({ params, searchParams, tab }: { params: RouteParams; search
   const switcher = summaries && alliance.kind === "tracked" && (
     <AllianceSwitcher alliances={summaries} current={alliance.tag} base={tab === "overview" ? undefined : tab} />
   );
-  const back = tracked ? undefined : { href: "/kingdom", label: "Kingdom" };
+  // Other kingdoms' alliances (neighbours, a KvK opponent) lead back to their kingdom's page.
+  const back = tracked ? undefined : d && d.kid !== KID
+    ? { href: `/kingdoms/${d.kid}`, label: `Kingdom #${d.kid}` } : { href: "/kingdom", label: "Kingdom" };
   const failed = lastRun && !lastRun.ok && (
     <Problem><strong>Last snapshot attempt failed</strong> ({when(lastRun.at)}): {lastRun.message}</Problem>
   );

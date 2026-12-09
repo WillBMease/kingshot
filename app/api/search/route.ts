@@ -16,7 +16,7 @@ export async function GET(req: NextRequest) {
   const [hits, alliances] = await Promise.all([searchPlayers(q, 8), searchAlliances(q)]);
   const players = hits.map((h): QuickPlayer => ({
     uid: h.uid, name: h.name, avatar: h.avatar, power: fmt(h.power),
-    where: h.where === NO_ALLIANCE ? "No alliance" : `[${h.where}]`, tracked: h.tracked, was: h.matchedName,
+    where: (h.where === NO_ALLIANCE ? "No alliance" : `[${h.where}]`) + (h.kingdom ? ` · #${h.kingdom}` : ""), tracked: h.tracked, was: h.matchedName,
   }));
   return Response.json({ players, alliances } satisfies QuickResults);
 }

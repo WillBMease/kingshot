@@ -54,6 +54,7 @@ async function Results({ searchParams }: { searchParams: PageProps<"/search">["s
                       {h.where === NO_ALLIANCE ? "No alliance" : h.tracked
                         ? <Link href={`/${h.where}`} className="font-mono font-semibold text-brand hover:underline">[{h.where}]</Link>
                         : <Link href={`/kingdom/${h.whereAid}`} className={cn("font-mono font-semibold hover:underline")}>[{h.where}]</Link>}
+                      {h.kingdom && <> · <Link href={`/kingdoms/${h.kingdom}`} className="hover:underline">#{h.kingdom}</Link></>}
                       <span className="hidden sm:inline"> · {when(h.seen)}</span>
                     </div>
                   </div>

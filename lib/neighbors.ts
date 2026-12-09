@@ -75,3 +75,66 @@ export async function getOpponentAlliances(kid: number): Promise<OpponentAllianc
     members: r.member_count, profiled: r.profiled, takenAt: r.taken_at,
   }));
 }
+
+export type KingdomBoardAlliance = {
+  rank: number; aid: number | null; abbr: string | null; name: string | null; power: number | null;
+  members: number | null; hasRoster: boolean;
+};
+export type KingdomBoardPlayer = {
+  rank: number; uid: number | null; name: string | null; power: number | null; avatar: string | null;
+  abbr: string | null; aid: number | null; known: boolean; // known: we hold a roster with them, so /member works
+};
+export type KingdomDetail = {
+  me: Neighbor; us: Neighbor | null;
+  series: [string, number | null][];   // power by day
+  usSeries: [string, number | null][]; // ours on the same days
+  alliances: KingdomBoardAlliance[]; players: KingdomBoardPlayer[];
+  rank: { power: number; top10: number; of: number }; // among the neighbours
+};
+
+/** One neighbouring kingdom: its latest stats, power history and top-100 boards, with links where we hold rosters. */
+export async function getKingdomDetail(kid: number): Promise<KingdomDetail | null> {
+  if (!Number.isSafeInteger(kid)) return null;
+  const all = await getNeighbors();
+  const me = all.find((n) => n.kid === kid);
+  if (!me) return null;
+  const pool = await db();
+  const [hist, board, rosters] = await Promise.all([
+    pool.query<{ kid: number; day: string; power: string | null }>(
+      "SELECT kid, day::text AS day, power FROM roster.kingdom_days WHERE kid = ANY($1::int[]) ORDER BY day", [[kid, KID]]),
+    pool.query<{ board: string; rank: number; entity: string | null; abbr: string | null; name: string | null; score: string | null }>(
+      "SELECT board, rank, entity, abbr, name, score FROM roster.kingdom_board_rows WHERE kid = $1 AND day = $2 ORDER BY board, rank",
+      [kid, me.day]),
+    // The newest roster of each of this kingdom's alliances we hold (last 3 days), with its members.
+    pool.query<{ aid: string; abbr: string | null; member_count: number | null; uid: string; avatar_url: string | null }>(
+      `WITH latest AS (SELECT DISTINCT ON (aid) id, aid, abbr, member_count FROM roster.watch_snapshots
+                       WHERE taken_at > now() - interval '3 days' AND kid = $1 ORDER BY aid, taken_at DESC)
+       SELECT l.aid, l.abbr, l.member_count, m.uid, av.avatar_url
+       FROM latest l JOIN roster.watch_members m ON m.snapshot_id = l.id LEFT JOIN roster.avatars av ON av.uid = m.uid`,
+      [kid === KID ? -1 : kid]),
+  ]);
+  const byAid = new Map<number, { abbr: string | null; count: number | null }>();
+  const byUid = new Map<number, { aid: number; abbr: string | null; avatar: string | null }>();
+  for (const r of rosters.rows) {
+    byAid.set(Number(r.aid), { abbr: r.abbr, count: r.member_count });
+    byUid.set(Number(r.uid), { aid: Number(r.aid), abbr: r.abbr, avatar: r.avatar_url });
+  }
+  const alliances = board.rows.filter((b) => b.board === "alliance_power").map((b) => {
+    const aid = num(b.entity), held = aid != null ? byAid.get(aid) : undefined;
+    return { rank: b.rank, aid, abbr: b.abbr, name: b.name, power: num(b.score), members: held?.count ?? null, hasRoster: !!held };
+  });
+  const players = board.rows.filter((b) => b.board === "personal_power").map((b) => {
+    const uid = num(b.entity), m = uid != null ? byUid.get(uid) : undefined;
+    return { rank: b.rank, uid, name: b.name, power: num(b.score), avatar: m?.avatar ?? null, abbr: m?.abbr ?? null, aid: m?.aid ?? null, known: !!m };
+  });
+  const rankOf = (f: (n: Neighbor) => number | null) =>
+    1 + all.filter((n) => (f(n) ?? -1) > (f(me) ?? -1)).length;
+  return {
+    me, us: all.find((n) => n.ours) ?? null,
+    series: hist.rows.filter((h) => h.kid === kid).map((h) => [h.day, num(h.power)]),
+    usSeries: hist.rows.filter((h) => h.kid === kid).map((h) =>
+      [h.day, num(hist.rows.find((u) => u.kid === KID && u.day === h.day)?.power)]),
+    alliances, players,
+    rank: { power: rankOf((n) => n.power), top10: rankOf((n) => n.top10), of: all.length },
+  };
+}

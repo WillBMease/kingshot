@@ -46,7 +46,8 @@ export async function NeighborsSection() {
             {rows.map((r) => (
               <TableRow key={r.kid} className={cn("border-grid", r.ours && "bg-brand-soft hover:bg-brand-soft")}>
                 <TableCell className={cn("sticky left-0 z-10 font-mono font-semibold", r.ours ? "bg-brand-soft" : "bg-card")}>
-                  #{r.kid}{r.ours && <span className="ml-1.5 font-sans text-xs font-medium text-brand">us</span>}
+                  <Link href={r.ours ? "/kingdom" : `/kingdoms/${r.kid}`} className="hover:underline hover:underline-offset-2">#{r.kid}</Link>
+                  {r.ours && <span className="ml-1.5 font-sans text-xs font-medium text-brand">us</span>}
                 </TableCell>
                 <TableCell className={NUM} title={r.openedOn ? `Opened ${r.openedOn}` : undefined}>
                   <span className={cn(r.ageDays != null && r.ageDays >= KVK_AGE ? "text-foreground" : "text-muted-foreground")}>

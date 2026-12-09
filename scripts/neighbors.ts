@@ -1,15 +1,16 @@
 // Daily: stats and the top 100 of two leaderboards for our kingdom and every kingdom within
 // NEIGHBOR_RANGE numbers of it (likely KvK opponents: KvK pairs kingdoms of about the same age, and
-// kingdoms open in number order), plus the current season's KvK pairs.
+// kingdoms open in number order), plus the current season's KvK pairs, and a basic roster (power,
+// TC, kills, rank) of each neighbour's top NEIGHBOR_ALLIANCES alliances so their players can be browsed.
 //   node scripts/neighbors.ts            skip kingdoms already stored today
 //   node scripts/neighbors.ts --force    fetch them again
-// Cost: 3 requests per kingdom (~110 a day) + 1 for the pairs.
+// Cost: 3 requests per kingdom (~110 a day) + 1 for the pairs + 1 per neighbour alliance (~360 a day).
 import { closeDb, db } from "../lib/db.ts";
-import { int } from "../lib/collect.ts";
-import { KID, NEIGHBOR_RANGE } from "../lib/config.ts";
+import { int, storeWatched } from "../lib/collect.ts";
+import { KID, NEIGHBOR_ALLIANCES, NEIGHBOR_RANGE } from "../lib/config.ts";
 import { dayKey } from "../lib/days.ts";
 import { writeLastRun } from "../lib/lastRun.ts";
-import { ApiError, apiGet } from "../lib/mightpulse.ts";
+import { ApiError, apiGet, type ApiAlliance } from "../lib/mightpulse.ts";
 
 const force = process.argv.includes("--force");
 
@@ -25,6 +26,7 @@ type Boards = { boards?: { key: string; rows?: BoardRow[] }[] };
 type Pairs = { season?: number; matchups?: Record<string, unknown>[]; pairs?: Record<string, unknown>[] };
 
 const BOARDS = ["alliance_power", "personal_power"] as const;
+let rostersOk = 0, rostersFailed = 0;
 
 async function storePairs(pool: Awaited<ReturnType<typeof db>>): Promise<string> {
   let data: Pairs;
@@ -51,6 +53,31 @@ async function storePairs(pool: Awaited<ReturnType<typeof db>>): Promise<string>
      ON CONFLICT (season, kid) DO UPDATE SET opponent = excluded.opponent, stage = excluded.stage, updated_at = now()`,
     [rows.map((r) => r.season), rows.map((r) => r.kid), rows.map((r) => r.opp), rows.map((r) => r.stage)]);
   return `KvK pairs: ${rows.length} kingdoms in season ${rows[0].season}`;
+}
+
+/** Basic rosters of a neighbour's top alliances (skipping any already stored today). */
+async function storeRosters(pool: Awaited<ReturnType<typeof db>>, kid: number, aids: number[]): Promise<{ ok: number; failed: number }> {
+  const today = dayKey(new Date());
+  const { rows } = await pool.query<{ aid: string; taken_at: string }>(
+    `SELECT aid, max(taken_at) AS taken_at FROM roster.watch_snapshots
+     WHERE aid = ANY($1::bigint[]) AND taken_at > now() - interval '2 days' GROUP BY aid`, [aids]);
+  const done = new Set(rows.filter((r) => dayKey(r.taken_at) === today).map((r) => Number(r.aid)));
+  let ok = 0, failed = 0;
+  const queue = aids.filter((a) => !done.has(a));
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    for (let aid = queue.shift(); aid; aid = queue.shift()) {
+      try {
+        const { data } = await apiGet<ApiAlliance>(`/alliances/${aid}?include=info,roster&wait=30`);
+        if (int(data.alliance?.aid) !== aid) throw new Error(`asked for ${aid}, got ${data.alliance?.aid}`);
+        const now = new Date();
+        now.setMilliseconds(0);
+        if (await storeWatched(pool, aid, data, now.toISOString(), "daily", kid)) ok++;
+      } catch {
+        failed++;
+      }
+    }
+  }));
+  return { ok, failed };
 }
 
 async function storeKingdom(pool: Awaited<ReturnType<typeof db>>, kid: number, day: string): Promise<boolean> {
@@ -95,13 +122,19 @@ async function storeKingdom(pool: Awaited<ReturnType<typeof db>>, kid: number, d
           rows.map((r) => int(r.score))]);
     }
     await client.query("COMMIT");
-    return true;
   } catch (err) {
     await client.query("ROLLBACK");
     throw err;
   } finally {
     client.release();
   }
+  if (kid !== KID) {
+    const aids = boards.alliance_power.slice(0, NEIGHBOR_ALLIANCES).map((r) => int(r.aid)).filter((a): a is number => a != null);
+    const r = await storeRosters(pool, kid, aids);
+    rostersOk += r.ok;
+    rostersFailed += r.failed;
+  }
+  return true;
 }
 
 async function run(): Promise<{ ok: boolean; message: string }> {
@@ -124,7 +157,8 @@ async function run(): Promise<{ ok: boolean; message: string }> {
   }
   let pairs: string;
   try { pairs = await storePairs(pool); } catch (err) { pairs = `KvK pairs: FAILED, ${err instanceof Error ? err.message : err}`; }
-  const message = `neighbours: ${stored} kingdoms stored${absent ? `, ${absent} not open` : ""}` +
+  const message = `neighbours: ${stored} kingdoms stored${absent ? `, ${absent} not open` : ""}, ` +
+    `${rostersOk} alliance rosters${rostersFailed ? ` (${rostersFailed} failed)` : ""}` +
     `${!force && done.size ? `, ${done.size} already today` : ""}` +
     `${errors.length ? `, ${errors.length} FAILED (${errors.slice(0, 3).join("; ")})` : ""}; ${pairs}`;
   return { ok: errors.length <= kids.length / 5, message };

@@ -11,7 +11,7 @@
 import type pg from "pg";
 import { closeDb, db } from "../lib/db.ts";
 import { backfillChanges, int, mergeMembers, store, storeWatched, type BoardRowIn } from "../lib/collect.ts";
-import { ALLIANCES, CENSUS_TOP, KID, TRACKED_AIDS, WATCH_TOP } from "../lib/config.ts";
+import { ALLIANCES, CENSUS_TOP, HOME_WATCH, KID, TRACKED_AIDS, WATCH_TOP } from "../lib/config.ts";
 import { dayKey } from "../lib/days.ts";
 import { writeLastRun } from "../lib/lastRun.ts";
 import { apiGet, type ApiAlliance, type ApiBoard } from "../lib/mightpulse.ts";
@@ -20,6 +20,7 @@ import { refreshOutposts } from "../lib/outposts.ts";
 
 const KEEP_HOURLY_DAYS = 14;
 const KEEP_DAILY_CENSUS_DAYS = 90; // after this the census keeps one roster per alliance per week
+const KEEP_NEIGHBOR_DAYS = 14; // neighbouring kingdoms' rosters: weekly after two weeks
 const dryRun = process.argv.includes("--dry-run");
 const forceCensus = process.argv.includes("--census");
 
@@ -50,7 +51,13 @@ async function prune(pool: pg.Pool): Promise<number> {
        AND id NOT IN (SELECT DISTINCT ON (aid, date_trunc('week', taken_at)) id FROM roster.watch_snapshots
                       WHERE kind = 'daily' ORDER BY aid, date_trunc('week', taken_at), taken_at DESC)`,
     [KEEP_DAILY_CENSUS_DAYS]);
-  return (rowCount ?? 0) + await pruneHourly(pool);
+  // Neighbouring kingdoms' rosters (scripts/neighbors.ts) are thinned sooner: weekly after KEEP_NEIGHBOR_DAYS.
+  const { rowCount: n2 } = await pool.query(
+    `DELETE FROM roster.watch_snapshots WHERE kind = 'daily' AND NOT ${HOME_WATCH} AND taken_at < now() - make_interval(days => $1)
+       AND id NOT IN (SELECT DISTINCT ON (aid, date_trunc('week', taken_at)) id FROM roster.watch_snapshots
+                      WHERE kind = 'daily' AND NOT ${HOME_WATCH} ORDER BY aid, date_trunc('week', taken_at), taken_at DESC)`,
+    [KEEP_NEIGHBOR_DAYS]);
+  return (rowCount ?? 0) + (n2 ?? 0) + await pruneHourly(pool);
 }
 
 async function pruneHourly(pool: pg.Pool): Promise<number> {
@@ -85,7 +92,7 @@ async function census(pool: pg.Pool | null, boardRows: BoardRowIn[], takenAt: st
   Promise<{ message: string; failed: number; total: number } | null> {
   if (pool && !forceCensus) {
     const { rows: [r] } = await pool.query<{ last: string | null }>(
-      "SELECT max(taken_at) AS last FROM roster.watch_snapshots WHERE kind = 'daily'");
+      `SELECT max(taken_at) AS last FROM roster.watch_snapshots WHERE kind = 'daily' AND ${HOME_WATCH}`);
     if (r?.last && dayKey(r.last) === dayKey(takenAt)) return null;
   }
   const targets = boardRows.filter((r) => r.rank > WATCH_TOP && r.rank <= CENSUS_TOP && !TRACKED_AIDS.has(Number(r.aid)));
