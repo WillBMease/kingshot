@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import type { GovGearItem } from "@/lib/profile";
 import { avatarSrc, fmt } from "@/lib/format";
 import { charmLevels, charmSummary, GOV_SLOTS, govRarity, TROOP_LABEL, TROOPS } from "@/lib/govGear";
+import type { Estimate, Fit, GovEstimate } from "@/lib/govEstimate";
 import { cn } from "@/lib/utils";
 import { RARITY } from "./HeroCard";
 
@@ -81,6 +82,58 @@ function Piece({ i }: { i: GovGearItem }) {
           )) : <span className="text-[10.5px] text-muted-foreground/70">no charms</span>}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Hidden governor gear: best guess from Mystic Trial progress, with a likely range and how it was made. */
+export function GovEstimateCard({ e }: { e: GovEstimate }) {
+  const { gear, charm, cal } = e;
+  if (!gear && !charm)
+    return <p className="text-muted-foreground">This player hides their governor gear, and has no Molten Fort or Crystal Cave result to estimate from.</p>;
+  const fit = (f: Fit | null) => f && `fit on ${f.n} players who show their gear, R² ${f.r2.toFixed(2)}`;
+  return (
+    <div className="space-y-3">
+      <p className="text-[13px] text-muted-foreground">
+        Hidden in game. Estimated from Mystic Trials: Molten Fort only counts governor gear and Crystal Cave only counts charms,
+        so progress there tracks them closely.
+      </p>
+      <div className="grid gap-2.5 sm:grid-cols-2">
+        <EstTile
+          title="Governor gear" est={gear}
+          main={gear && <>≈ {gear.label}</>}
+          sub={gear && <>typical piece · likely {gear.range}</>}
+          note={fit(cal.gear)}
+        />
+        <EstTile
+          title="Charms" est={charm}
+          main={charm && <>≈ Lv {charm.value.toFixed(1)}</>}
+          sub={charm && <>average charm · likely Lv {charm.lo.toFixed(1)} – {charm.hi.toFixed(1)}</>}
+          note={fit(cal.charm)}
+        />
+      </div>
+    </div>
+  );
+}
+
+function EstTile({ title, est, main, sub, note }: {
+  title: string; est: Estimate | null; main: React.ReactNode; sub: React.ReactNode; note: string | null;
+}) {
+  return (
+    <div className="rounded-lg border border-dashed bg-well/60 p-3">
+      <div className="flex items-baseline justify-between gap-2 text-[12px]">
+        <span className="font-medium">{title}</span>
+        <span className="rounded-full border px-1.5 text-[10.5px] tracking-wide text-muted-foreground uppercase">estimate</span>
+      </div>
+      {est ? (
+        <>
+          <div className="mt-1.5 font-mono text-[17px] font-semibold">{main}</div>
+          <div className="mt-0.5 text-[12px] text-muted-foreground">{sub}</div>
+          <div className="mt-2 text-[11px] text-muted-foreground/80">
+            From {est.basis}{est.beyond && " · further than any visible player, so rougher"}{note && ` · ${note}`}
+          </div>
+        </>
+      ) : <div className="mt-1.5 text-[12.5px] text-muted-foreground">No trial result to estimate from.</div>}
     </div>
   );
 }

@@ -10,7 +10,7 @@ import { Input } from "./ui/input";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "./ui/table";
 import { ShowMore } from "./ShowMore";
 
-type Key = "name" | "power" | "troopScore" | "vip" | "red" | "avgEnh" | "avgRefine" | "avgExcl" | "govGearScore" | "charmAvg" | "powerRank" | "killsRank";
+type Key = "name" | "power" | "troopScore" | "vip" | "red" | "avgEnh" | "avgRefine" | "avgExcl" | "govStep" | "charmAvg" | "powerRank" | "killsRank";
 
 // `hide` keeps phones to Member / Power / Troops; the rest appear on wider screens.
 const COLS: { k: Key | null; label: string; title?: string; num?: boolean; asc?: boolean; hide?: string; cell: (r: ReadinessRow) => React.ReactNode }[] = [
@@ -36,10 +36,10 @@ const COLS: { k: Key | null; label: string; title?: string; num?: boolean; asc?:
   { k: "avgEnh", label: "Avg +", title: "Average hero gear enhancement", num: true, hide: "hidden md:table-cell", cell: (r) => (r.avgEnh != null ? `+${r.avgEnh.toFixed(0)}` : "–") },
   { k: "avgRefine", label: "Mastery", title: "Average mastery forging level", num: true, hide: "hidden lg:table-cell", cell: (r) => r.avgRefine?.toFixed(1) ?? "–" },
   { k: "avgExcl", label: "Excl", title: "Average exclusive gear level", num: true, hide: "hidden lg:table-cell", cell: (r) => r.avgExcl?.toFixed(1) ?? "–" },
-  { k: "govGearScore", label: "Gov gear", title: "Governor gear score (hidden if the player hides it)", num: true, hide: "hidden lg:table-cell",
-    cell: (r) => (r.govGearHidden ? <span className="text-muted-foreground">hidden</span> : fmt(r.govGearScore)) },
-  { k: "charmAvg", label: "Charms", title: "Average governor charm level (hidden if the player hides their gear)", num: true, hide: "hidden lg:table-cell",
-    cell: (r) => (r.govGearHidden ? <span className="text-muted-foreground">hidden</span> : r.charmAvg != null ? r.charmAvg.toFixed(1) : "–") },
+  { k: "govStep", label: "Gov gear", title: "Typical governor gear piece. ~ = hidden in game, estimated from Molten Fort progress", num: true, hide: "hidden lg:table-cell",
+    cell: (r) => <Est v={r.govStepLabel} est={r.gearEst} title={r.govGearScore != null ? `Gear score ${fmt(r.govGearScore)}` : undefined} /> },
+  { k: "charmAvg", label: "Charms", title: "Average governor charm level. ~ = hidden in game, estimated from Crystal Cave progress", num: true, hide: "hidden lg:table-cell",
+    cell: (r) => <Est v={r.charmAvg != null ? r.charmAvg.toFixed(1) : null} est={r.charmEst} /> },
   { k: "powerRank", label: "Power #", title: "Kingdom rank by personal power", num: true, asc: true, hide: "hidden lg:table-cell", cell: (r) => (r.powerRank ? `#${r.powerRank}` : "–") },
   { k: "killsRank", label: "Kills #", title: "Kingdom rank by kills", num: true, asc: true, hide: "hidden lg:table-cell", cell: (r) => (r.killsRank ? `#${r.killsRank}` : "–") },
 ];
@@ -93,4 +93,12 @@ export function ReadinessTable({ rows }: { rows: ReadinessRow[] }) {
       </ShowMore>
     </>
   );
+}
+
+/** A value that may be an estimate: estimates are muted with a leading ~. */
+function Est({ v, est, title }: { v: string | null; est: boolean; title?: string }) {
+  if (v == null) return <span className="text-muted-foreground">–</span>;
+  return est
+    ? <span className="whitespace-nowrap text-muted-foreground" title="Hidden in game; estimated from Mystic Trial progress">~{v}</span>
+    : <span className="whitespace-nowrap" title={title}>{v}</span>;
 }

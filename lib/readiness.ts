@@ -1,5 +1,6 @@
 // Views over full member profiles: alliance combat readiness and one member's heroes/gear history.
 import { charmSummary } from "./govGear.ts";
+import { calibrate, estimateGov, gearStep, stepLabel, type GovCalibration, type GovEstimate } from "./govEstimate.ts";
 import { db, type ProfileRow, type SnapshotRow } from "./db.ts";
 import { auditHero, auditLineup, type GearAudit } from "./gearFocus.ts";
 import { dayKey } from "./days.ts";
@@ -51,6 +52,8 @@ export type ReadinessRow = {
   heroes: { name: string; icon: string | null; level: number | null; stars: number | null; excl: number | null }[];
   red: number; pieces: number; avgEnh: number | null; avgRefine: number | null; avgExcl: number | null;
   govGearHidden: boolean | null; govGearScore: number | null; charmAvg: number | null;
+  govStep: number | null; govStepLabel: string | null; // actual, or estimated from Molten Fort when hidden
+  charmEst: boolean; gearEst: boolean;                   // true when the value above is an estimate
   powerRank: number | null; killsRank: number | null;
   gear: GearAudit;
   gearHeroes: Hero[]; // heroes with an off piece ahead of a focus piece, for the gear focus view
@@ -64,6 +67,31 @@ export type Readiness = {
   topSpots: { board: string; top10: number; top50: number; top100: number; best: { name: string; rank: number } | null }[];
   coverage: { profiled: number; members: number; gearVisible: number };
 };
+
+let calCache: { at: number; cal: GovCalibration } | null = null;
+
+/** Trial → gear/charm fit from every player who shows their gear (latest profile in the last 14 days). */
+export async function govCalibration(): Promise<GovCalibration> {
+  if (calCache && Date.now() - calCache.at < 10 * 60_000) return calCache.cal;
+  const { rows } = await (await db()).query<ProfileRow>(
+    `SELECT DISTINCT ON (p.uid) p.* FROM roster.member_profiles p JOIN roster.snapshots s ON s.id = p.snapshot_id
+     WHERE p.gov_gear_hash IS NOT NULL AND s.taken_at > now() - interval '14 days'
+     ORDER BY p.uid, s.taken_at DESC`);
+  const parts = await profileParts(rows);
+  const cal = calibrate(parts.map((p) => ({ boards: p.ranks?.boards, items: p.gear ?? [] })));
+  calCache = { at: Date.now(), cal };
+  return cal;
+}
+
+/** Gear step and charm level: real when visible, estimated from Mystic Trials when hidden. */
+function govFields(gear: GovGearItem[] | null, est: GovEstimate | null, cal: GovCalibration) {
+  const step = gear ? gearStep(gear) : null;
+  if (step != null) return { govStep: step, govStepLabel: stepLabel(step, cal.ladder), gearEst: false, charmAvg: charmSummary(gear)?.avg ?? null, charmEst: false };
+  return {
+    govStep: est?.gear?.value ?? null, govStepLabel: est?.gear?.label ?? null, gearEst: !!est?.gear,
+    charmAvg: est?.charm?.value ?? null, charmEst: !!est?.charm,
+  };
+}
 
 /** Combat-readiness view of an alliance's latest snapshot that has full profiles. */
 export async function getReadiness(tag: string): Promise<Readiness | null> {
@@ -80,7 +108,7 @@ export async function getReadiness(tag: string): Promise<Readiness | null> {
      WHERE p.snapshot_id = $1`, [snap.id]);
   const { rows: [{ n: members }] } = await pool.query<{ n: number }>(
     "SELECT count(*)::int AS n FROM roster.member_snapshots WHERE snapshot_id = $1", [snap.id]);
-  const parts = await profileParts(rows);
+  const [parts, cal] = await Promise.all([profileParts(rows), govCalibration()]);
 
   const board = (i: number, name: string) => parts[i].ranks?.boards.find((b) => b.name === name)?.rank ?? null;
   const out: ReadinessRow[] = rows.map((r, i) => {
@@ -92,7 +120,7 @@ export async function getReadiness(tag: string): Promise<Readiness | null> {
       heroes: heroes.map((h) => ({ name: h.name, icon: avatarSrc(h.icon), level: h.level, stars: h.stars, excl: h.excl?.level ?? null })),
       red: g.red, pieces: g.pieces, avgEnh: g.avgEnh, avgRefine: g.avgRefine, avgExcl: g.avgExcl,
       govGearHidden: r.gov_gear_hidden, govGearScore: gear ? gear.reduce((a, i) => a + (i.score ?? 0), 0) : null,
-      charmAvg: charmSummary(gear)?.avg ?? null,
+      ...govFields(gear, r.gov_gear_hidden ? estimateGov(cal, parts[i].ranks?.boards) : null, cal),
       powerRank: board(i, "Personal Power"), killsRank: board(i, "Kill Count"),
       gear: auditLineup(heroes),
       gearHeroes: heroes.filter((h) => auditHero(h)?.issues.length),
@@ -150,6 +178,7 @@ export type MemberProfile = {
   uid: number; vip: number | null; troops: Troops | null; coords: [number, number] | null;
   shieldUntil: string | null; // as of takenAt
   heroes: Hero[]; govGear: GovGearItem[] | null; govGearHidden: boolean | null;
+  govEstimate: GovEstimate | null; // from Mystic Trials, when the gear is hidden
   boards: (Leaderboard & { was: number | null })[];
   changes: HeroChange[];
 };
@@ -201,6 +230,7 @@ export async function getMemberProfile(uid: number): Promise<MemberProfile | nul
     vip: last.vip, troops: p1.troops, coords: last.x != null && last.y != null ? [last.x, last.y] : null,
     heroes, govGear: p1.gear,
     govGearHidden: last.gov_gear_hidden,
+    govEstimate: last.gov_gear_hidden || !p1.gear ? estimateGov(await govCalibration(), p1.ranks?.boards) : null,
     boards, changes,
   };
 }

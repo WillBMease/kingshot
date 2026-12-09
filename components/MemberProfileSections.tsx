@@ -10,7 +10,7 @@ import type { Hero } from "@/lib/profile";
 import { Arrow } from "./Delta";
 import { auditLineup, fixMessage } from "@/lib/gearFocus";
 import { CopyButton } from "./CopyButton";
-import { GovGearPanel } from "./GovGearPanel";
+import { GovEstimateCard, GovGearPanel } from "./GovGearPanel";
 import { EDGE, NUM, TH } from "./table-kit";
 
 
@@ -98,11 +98,13 @@ export function MemberProfileSections({ p }: { p: MemberProfile }) {
 
       <Section
         title="Governor gear & charms"
-        description="Each piece boosts one troop type; the three numbers under a piece are its charm levels."
+        description={p.govGear && !p.govGearHidden ? "Each piece boosts one troop type; the three numbers under a piece are its charm levels." : undefined}
       >
-        {p.govGearHidden || !p.govGear
-          ? <p className="text-muted-foreground">This player hides their governor gear in game.</p>
-          : <GovGearPanel items={p.govGear} />}
+        {p.govGear && !p.govGearHidden
+          ? <GovGearPanel items={p.govGear} />
+          : p.govEstimate
+            ? <GovEstimateCard e={p.govEstimate} />
+            : <p className="text-muted-foreground">This player hides their governor gear in game.</p>}
       </Section>
 
     </>
