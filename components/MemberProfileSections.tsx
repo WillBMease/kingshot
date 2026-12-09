@@ -1,16 +1,16 @@
 import type { MemberProfile } from "@/lib/readiness";
 import Link from "next/link";
-import { avatarSrc, fmt, when } from "@/lib/format";
+import { fmt, when } from "@/lib/format";
 import { gearSummary, troopLabel, type TroopType } from "@/lib/profile";
 import { cn } from "@/lib/utils";
-import { Columns, Section, Subhead } from "./kit";
+import { Columns, Section } from "./kit";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table";
 import { GearLegend, HeroCard, RARITY, rarityOf } from "./HeroCard";
 import type { Hero } from "@/lib/profile";
-import { Avatar } from "./Avatar";
 import { Arrow } from "./Delta";
 import { auditLineup, fixMessage } from "@/lib/gearFocus";
 import { CopyButton } from "./CopyButton";
+import { GovGearPanel } from "./GovGearPanel";
 import { EDGE, NUM, TH } from "./table-kit";
 
 
@@ -84,7 +84,7 @@ export function MemberProfileSections({ p }: { p: MemberProfile }) {
           </Table>
         </Section>
 
-        <Section title="Troops & governor">
+        <Section title="Troops & city">
           <dl className="mb-4 grid grid-cols-2 gap-x-4 gap-y-2.5 sm:grid-cols-3">
             {facts.map(([label, value]) => (
               <div key={label} className="min-w-0">
@@ -93,42 +93,17 @@ export function MemberProfileSections({ p }: { p: MemberProfile }) {
               </div>
             ))}
           </dl>
-          <Subhead>Governor gear</Subhead>
-          {p.govGearHidden || !p.govGear ? (
-            <p className="text-muted-foreground">This player hides their governor gear in game.</p>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className={TH}>Slot</TableHead>
-                  <TableHead className={TH}>Piece</TableHead>
-                  <TableHead className={TH}>Tier</TableHead>
-                  <TableHead className={cn(TH, "hidden text-right sm:table-cell")}>Stars</TableHead>
-                  <TableHead className={cn(TH, "hidden text-right sm:table-cell")}>Level</TableHead>
-                  <TableHead className={cn(TH, "text-right")}>Score</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {p.govGear.map((i) => (
-                  <TableRow key={i.slot}>
-                    <TableCell>{i.slot}</TableCell>
-                    <TableCell>
-                      <span className="flex items-center gap-2">
-                        <Avatar src={avatarSrc(i.icon)} name={i.name} size={22} />
-                        <span className="max-w-[9rem] truncate">{i.name}</span>
-                      </span>
-                    </TableCell>
-                    <TableCell>{i.tier ?? "–"}</TableCell>
-                    <TableCell className={cn(NUM, "hidden sm:table-cell")}>{i.star ?? "–"}</TableCell>
-                    <TableCell className={cn(NUM, "hidden sm:table-cell")}>{i.level ?? "–"}</TableCell>
-                    <TableCell className={NUM}>{fmt(i.score)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
         </Section>
       </Columns>
+
+      <Section
+        title="Governor gear & charms"
+        description="Each piece boosts one troop type; the three numbers under a piece are its charm levels."
+      >
+        {p.govGearHidden || !p.govGear
+          ? <p className="text-muted-foreground">This player hides their governor gear in game.</p>
+          : <GovGearPanel items={p.govGear} />}
+      </Section>
 
     </>
   );

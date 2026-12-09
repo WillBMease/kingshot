@@ -10,7 +10,7 @@ import { Input } from "./ui/input";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "./ui/table";
 import { ShowMore } from "./ShowMore";
 
-type Key = "name" | "power" | "troopScore" | "vip" | "red" | "avgEnh" | "avgRefine" | "avgExcl" | "govGearScore" | "powerRank" | "killsRank";
+type Key = "name" | "power" | "troopScore" | "vip" | "red" | "avgEnh" | "avgRefine" | "avgExcl" | "govGearScore" | "charmAvg" | "powerRank" | "killsRank";
 
 // `hide` keeps phones to Member / Power / Troops; the rest appear on wider screens.
 const COLS: { k: Key | null; label: string; title?: string; num?: boolean; asc?: boolean; hide?: string; cell: (r: ReadinessRow) => React.ReactNode }[] = [
@@ -38,6 +38,8 @@ const COLS: { k: Key | null; label: string; title?: string; num?: boolean; asc?:
   { k: "avgExcl", label: "Excl", title: "Average exclusive gear level", num: true, hide: "hidden lg:table-cell", cell: (r) => r.avgExcl?.toFixed(1) ?? "–" },
   { k: "govGearScore", label: "Gov gear", title: "Governor gear score (hidden if the player hides it)", num: true, hide: "hidden lg:table-cell",
     cell: (r) => (r.govGearHidden ? <span className="text-muted-foreground">hidden</span> : fmt(r.govGearScore)) },
+  { k: "charmAvg", label: "Charms", title: "Average governor charm level (hidden if the player hides their gear)", num: true, hide: "hidden lg:table-cell",
+    cell: (r) => (r.govGearHidden ? <span className="text-muted-foreground">hidden</span> : r.charmAvg != null ? r.charmAvg.toFixed(1) : "–") },
   { k: "powerRank", label: "Power #", title: "Kingdom rank by personal power", num: true, asc: true, hide: "hidden lg:table-cell", cell: (r) => (r.powerRank ? `#${r.powerRank}` : "–") },
   { k: "killsRank", label: "Kills #", title: "Kingdom rank by kills", num: true, asc: true, hide: "hidden lg:table-cell", cell: (r) => (r.killsRank ? `#${r.killsRank}` : "–") },
 ];

@@ -1,4 +1,5 @@
 // Views over full member profiles: alliance combat readiness and one member's heroes/gear history.
+import { charmSummary } from "./govGear.ts";
 import { db, type ProfileRow, type SnapshotRow } from "./db.ts";
 import { auditHero, auditLineup, type GearAudit } from "./gearFocus.ts";
 import { dayKey } from "./days.ts";
@@ -49,7 +50,7 @@ export type ReadinessRow = {
   vip: number | null; troops: Troops | null; troop: string; troopScore: number;
   heroes: { name: string; icon: string | null; level: number | null; stars: number | null; excl: number | null }[];
   red: number; pieces: number; avgEnh: number | null; avgRefine: number | null; avgExcl: number | null;
-  govGearHidden: boolean | null; govGearScore: number | null;
+  govGearHidden: boolean | null; govGearScore: number | null; charmAvg: number | null;
   powerRank: number | null; killsRank: number | null;
   gear: GearAudit;
   gearHeroes: Hero[]; // heroes with an off piece ahead of a focus piece, for the gear focus view
@@ -91,6 +92,7 @@ export async function getReadiness(tag: string): Promise<Readiness | null> {
       heroes: heroes.map((h) => ({ name: h.name, icon: avatarSrc(h.icon), level: h.level, stars: h.stars, excl: h.excl?.level ?? null })),
       red: g.red, pieces: g.pieces, avgEnh: g.avgEnh, avgRefine: g.avgRefine, avgExcl: g.avgExcl,
       govGearHidden: r.gov_gear_hidden, govGearScore: gear ? gear.reduce((a, i) => a + (i.score ?? 0), 0) : null,
+      charmAvg: charmSummary(gear)?.avg ?? null,
       powerRank: board(i, "Personal Power"), killsRank: board(i, "Kill Count"),
       gear: auditLineup(heroes),
       gearHeroes: heroes.filter((h) => auditHero(h)?.issues.length),
