@@ -1,7 +1,7 @@
 // Views over full member profiles: alliance combat readiness and one member's heroes/gear history.
 import { charmSummary } from "./govGear.ts";
 import { calibrate, estimateGov, gearStep, stepLabel, type GovCalibration, type GovEstimate } from "./govEstimate.ts";
-import { db, type ProfileRow, type SnapshotRow } from "./db.ts";
+import { db, type ProfileRow } from "./db.ts";
 import { auditHero, auditLineup, type GearAudit } from "./gearFocus.ts";
 import { dayKey } from "./days.ts";
 import { avatarSrc } from "./format.ts";
@@ -71,13 +71,13 @@ export type Readiness = {
 
 let calCache: { at: number; cal: GovCalibration } | null = null;
 
-/** Trial → gear/charm fit from every player who shows their gear (latest profile in the last 14 days). */
+/** Trial → gear/charm fit from every player who shows their gear (latest profile in the last 14 days, any alliance). */
 export async function govCalibration(): Promise<GovCalibration> {
   if (calCache && Date.now() - calCache.at < 10 * 60_000) return calCache.cal;
   const { rows } = await (await db()).query<ProfileRow>(
-    `SELECT DISTINCT ON (p.uid) p.* FROM roster.member_profiles p JOIN roster.snapshots s ON s.id = p.snapshot_id
-     WHERE p.gov_gear_hash IS NOT NULL AND s.taken_at > now() - interval '14 days'
-     ORDER BY p.uid, s.taken_at DESC`);
+    `SELECT DISTINCT ON (p.uid) p.* FROM roster.all_profiles p
+     WHERE p.gov_gear_hash IS NOT NULL AND p.taken_at > now() - interval '14 days'
+     ORDER BY p.uid, p.taken_at DESC`);
   const parts = await profileParts(rows);
   const cal = calibrate(parts.map((p) => ({ boards: p.ranks?.boards, items: p.gear ?? [] })));
   calCache = { at: Date.now(), cal };
@@ -88,9 +88,8 @@ export async function govCalibration(): Promise<GovCalibration> {
 export async function lastSeenGear(uids: number[]): Promise<Map<number, { items: GovGearItem[]; at: string }>> {
   if (!uids.length) return new Map();
   const { rows } = await (await db()).query<{ uid: number; gov_gear_hash: string; taken_at: string }>(
-    `SELECT DISTINCT ON (p.uid) p.uid, p.gov_gear_hash, s.taken_at FROM roster.member_profiles p
-     JOIN roster.snapshots s ON s.id = p.snapshot_id
-     WHERE p.uid = ANY($1::bigint[]) AND p.gov_gear_hash IS NOT NULL ORDER BY p.uid, s.taken_at DESC`, [uids]);
+    `SELECT DISTINCT ON (p.uid) p.uid, p.gov_gear_hash, p.taken_at FROM roster.all_profiles p
+     WHERE p.uid = ANY($1::bigint[]) AND p.gov_gear_hash IS NOT NULL ORDER BY p.uid, p.taken_at DESC`, [uids]);
   const data = await blobs(rows.map((r) => r.gov_gear_hash));
   return new Map(rows.flatMap((r) => {
     const items = data.get(r.gov_gear_hash) as GovGearItem[] | undefined;
@@ -111,21 +110,27 @@ function govFields(gear: GovGearItem[] | null, seenAt: string | null, est: GovEs
   };
 }
 
-/** Combat-readiness view of an alliance's latest snapshot that has full profiles. */
-export async function getReadiness(tag: string): Promise<Readiness | null> {
+/**
+ * Combat-readiness view of an alliance's latest snapshot that has full profiles: one of ours by tag,
+ * or another alliance (our kingdom's top alliances, a KvK opponent's) by aid.
+ */
+export async function getReadiness(who: string | { aid: number }): Promise<Readiness | null> {
   const pool = await db();
-  const { rows: [snap] } = await pool.query<SnapshotRow>(
-    `SELECT s.* FROM roster.snapshots s WHERE s.tag = $1
-       AND EXISTS (SELECT 1 FROM roster.member_profiles p WHERE p.snapshot_id = s.id)
-     ORDER BY s.taken_at DESC LIMIT 1`, [tag]);
+  const [snaps, profiles, members_] = typeof who === "string"
+    ? ["roster.snapshots", "roster.member_profiles", "roster.member_snapshots"]
+    : ["roster.watch_snapshots", "roster.watch_profiles", "roster.watch_members"];
+  const { rows: [snap] } = await pool.query<{ id: number; taken_at: string }>(
+    `SELECT s.id, s.taken_at FROM ${snaps} s WHERE ${typeof who === "string" ? "s.tag" : "s.aid"} = $1
+       AND EXISTS (SELECT 1 FROM ${profiles} p WHERE p.snapshot_id = s.id)
+     ORDER BY s.taken_at DESC LIMIT 1`, [typeof who === "string" ? who : who.aid]);
   if (!snap) return null;
   const { rows } = await pool.query<ProfileRow & { nick_name: string | null; power: number | null; alliance_rank: number | null; avatar_url: string | null }>(
     `SELECT p.*, m.nick_name, m.power, m.alliance_rank, COALESCE(av.avatar_url, m.avatar_url) AS avatar_url
-     FROM roster.member_profiles p JOIN roster.member_snapshots m USING (snapshot_id, uid)
+     FROM ${profiles} p JOIN ${members_} m USING (snapshot_id, uid)
      LEFT JOIN roster.avatars av ON av.uid = p.uid
      WHERE p.snapshot_id = $1`, [snap.id]);
   const { rows: [{ n: members }] } = await pool.query<{ n: number }>(
-    "SELECT count(*)::int AS n FROM roster.member_snapshots WHERE snapshot_id = $1", [snap.id]);
+    `SELECT count(*)::int AS n FROM ${members_} WHERE snapshot_id = $1`, [snap.id]);
   const [parts, cal, seen] = await Promise.all([
     profileParts(rows), govCalibration(), lastSeenGear(rows.filter((r) => r.gov_gear_hidden).map((r) => r.uid)),
   ]);
@@ -197,7 +202,9 @@ export async function getReadiness(tag: string): Promise<Readiness | null> {
 
 export type HeroChange = { hero: string; what: string; from: string; to: string };
 export type MemberProfile = {
-  takenAt: string; firstAt: string; tag: string;
+  takenAt: string; firstAt: string;
+  tag: string | null; // our alliance's tag, or null for a profile taken in another alliance
+  abbr: string | null; kid: number | null;
   uid: number; vip: number | null; troops: Troops | null; coords: [number, number] | null;
   shieldUntil: string | null; // as of takenAt
   heroes: Hero[]; govGear: GovGearItem[] | null; govGearHidden: boolean | null;
@@ -234,9 +241,8 @@ export function heroDiff(oldHeroes: Hero[], heroes: Hero[]): HeroChange[] {
 /** Latest full profile for a member, plus what changed in their heroes since tracking began. */
 export async function getMemberProfile(uid: number): Promise<MemberProfile | null> {
   if (!Number.isSafeInteger(uid)) return null;
-  const { rows } = await (await db()).query<ProfileRow & { taken_at: string; tag: string }>(
-    `SELECT p.*, s.taken_at, s.tag FROM roster.member_profiles p JOIN roster.snapshots s ON s.id = p.snapshot_id
-     WHERE p.uid = $1 ORDER BY s.taken_at`, [uid]);
+  const { rows } = await (await db()).query<ProfileRow & { taken_at: string; tag: string | null; abbr: string | null; kid: number | null }>(
+    `SELECT * FROM roster.all_profiles WHERE uid = $1 ORDER BY taken_at`, [uid]);
   if (!rows.length) return null;
   const first = rows[0], last = rows[rows.length - 1];
   const [p0, p1] = await profileParts([first, last]);
@@ -253,7 +259,7 @@ export async function getMemberProfile(uid: number): Promise<MemberProfile | nul
   }));
 
   return {
-    takenAt: last.taken_at, firstAt: first.taken_at, tag: last.tag,
+    takenAt: last.taken_at, firstAt: first.taken_at, tag: last.tag, abbr: last.abbr, kid: last.kid,
     uid, shieldUntil: last.shield_until ? new Date(last.shield_until).toISOString() : null,
     vip: last.vip, troops: p1.troops, coords: last.x != null && last.y != null ? [last.x, last.y] : null,
     heroes, govGear: gear,

@@ -89,7 +89,7 @@ async function Body({ params, searchParams, tab }: { params: RouteParams; search
     );
   }
 
-  const tabs = tabsFor(alliance, d.cadence);
+  const tabs = tabsFor(alliance, d.cadence, d.profiled);
   if (!tabs.includes(tab)) redirect(refBase(alliance));
   const others = d.aliases.slice(0, -1).filter((a) => a.abbr !== d.abbr || a.name !== d.name);
   const label = alliance.kind === "tracked" ? `[${alliance.tag}]` : `[${d.abbr ?? "?"}]`;
@@ -128,7 +128,7 @@ async function Body({ params, searchParams, tab }: { params: RouteParams; search
       {tab === "growth" && <GrowthTab {...body} />}
       {tab === "activity" && <ActivityTab {...body} />}
       {tab === "changes" && <ChangesTab {...body} />}
-      {tab === "readiness" && alliance.kind === "tracked" && <ReadinessTab {...body} />}
+      {tab === "readiness" && <ReadinessTab {...body} />}
       {tab === "participation" && alliance.kind === "tracked" && <ParticipationTab {...body} />}
     </>
   );

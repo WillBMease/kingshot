@@ -32,7 +32,22 @@ export const WATCH_TOP = 15;
  */
 export const CENSUS_TOP = 100;
 
+/** Once a KvK opponent is known, its top OPPONENT_TOP alliances get a full roster each day (scripts/kvk.ts). */
+export const OPPONENT_TOP = 15;
+
+/**
+ * Kingdoms within NEIGHBOR_RANGE numbers of ours get their stats and top-100 boards stored daily
+ * (scripts/neighbors.ts): KvK pairs kingdoms of about the same age, and kingdoms open in number order.
+ */
+export const NEIGHBOR_RANGE = 18;
+
 /** Our tag for a tracked alliance id, or undefined for anyone else. */
 export function tagOfAid(aid: number | null | undefined): string | undefined {
   return aid == null ? undefined : ALLIANCES.find((a) => a.aid === Number(aid))?.tag;
 }
+
+/**
+ * SQL condition for roster.watch_snapshots rows of our own kingdom. Other kingdoms' alliances (a KvK
+ * opponent's) are stored there too; rows from before the kid column have it NULL.
+ */
+export const HOME_WATCH = `(kid IS NULL OR kid = ${KID})`;

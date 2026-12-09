@@ -2,7 +2,7 @@
 // 6-hourly position lookups, with shield and burn timers), and the kingdom's outposts. Until a
 // position pass has run, IXO and FLO members fall back to their daily full profiles.
 import { db } from "./db.ts";
-import { ALLIANCES, tagOfAid } from "./config.ts";
+import { ALLIANCES, HOME_WATCH, tagOfAid } from "./config.ts";
 import { avatarSrc } from "./format.ts";
 
 export const MAP_SIZE = 1200;
@@ -46,7 +46,7 @@ export async function getMap(): Promise<KingdomMap> {
        LEFT JOIN roster.avatars av ON av.uid = m.uid`, [tags]),
     pool.query<{ aid: string; abbr: string | null; name: string | null; power: string | null; power_rank: number | null }>(
       `SELECT DISTINCT ON (aid) aid, abbr, name, power, power_rank FROM roster.watch_snapshots
-       WHERE taken_at > now() - interval '3 days' ORDER BY aid, taken_at DESC`),
+       WHERE taken_at > now() - interval '3 days' AND ${HOME_WATCH} ORDER BY aid, taken_at DESC`),
     pool.query<{ outpost_id: number; name: string | null; level: number | null; x: number; y: number; buff_name: string | null; buff_pct: number | null;
       state: string | null; owner_aid: string | null; owner_abbr: string | null; owner_name: string | null; end_time: Date | null; fetched_at: Date }>(
       "SELECT * FROM roster.outposts WHERE x IS NOT NULL ORDER BY outpost_id"),

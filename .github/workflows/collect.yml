@@ -4,7 +4,8 @@ name: collect
 
 on:
   schedule:
-    # Daily roster snapshot + event boards. 22:37 UTC = 2:37 PM PST; the later runs are retries
+    # Daily roster snapshot (ours and the other top alliances, with full profiles) + event boards +
+    # neighbouring kingdoms. 22:37 UTC = 2:37 PM PST; the later runs are retries
     # that do nothing once today's snapshot exists (--if-missing).
     - cron: "37 22 * * *"
     - cron: "37 1 * * *"
@@ -20,7 +21,7 @@ on:
       job:
         description: "What to run"
         type: choice
-        options: [hourly, snapshot, refresh, events, kvk, calendar, positions]
+        options: [hourly, snapshot, refresh, events, kvk, calendar, positions, neighbors]
         default: snapshot
       if_missing:
         description: "Snapshot: skip if today's tracking day already has one (for backup triggers)"
@@ -63,6 +64,9 @@ jobs:
       - name: Event calendar
         if: always() && (env.JOB == 'hourly' || env.JOB == 'kvk' || env.JOB == 'calendar')
         run: node scripts/calendar.ts
+      - name: Neighbour kingdoms
+        if: always() && (env.JOB == 'snapshot' || env.JOB == 'neighbors')
+        run: node scripts/neighbors.ts
       - name: Map positions
         if: env.JOB == 'positions'
         run: node scripts/positions.ts

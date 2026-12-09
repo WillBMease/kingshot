@@ -14,7 +14,7 @@
 // something changed (thinned to one a week after 90 days). Names, alliance tags and avatars are kept
 // once, in roster.players / player_names / alliance_names / avatars.
 import type pg from "pg";
-import { KID } from "./config.ts";
+import { HOME_WATCH, KID } from "./config.ts";
 import { int, isoTime } from "./collect.ts";
 import { dayKey } from "./days.ts";
 import { apiGet, type ApiBoard } from "./mightpulse.ts";
@@ -73,7 +73,7 @@ async function targets(pool: pg.Pool, boards: Map<number, string>): Promise<{ ui
   const since = new Date(Date.now() - 2 * 86_400_000).toISOString();
   const { rows } = await pool.query<{ uid: string }>(
     `WITH ours AS (SELECT DISTINCT ON (tag) id FROM roster.snapshots WHERE taken_at >= $1 ORDER BY tag, taken_at DESC),
-          theirs AS (SELECT DISTINCT ON (aid) id FROM roster.watch_snapshots WHERE taken_at >= $1 ORDER BY aid, taken_at DESC)
+          theirs AS (SELECT DISTINCT ON (aid) id FROM roster.watch_snapshots WHERE taken_at >= $1 AND ${HOME_WATCH} ORDER BY aid, taken_at DESC)
      SELECT uid FROM roster.member_snapshots WHERE snapshot_id IN (SELECT id FROM ours)
      UNION SELECT uid FROM roster.watch_members WHERE snapshot_id IN (SELECT id FROM theirs)`, [since]);
   const seen = new Map<number, string>(rows.map((r) => [Number(r.uid), "roster"]));

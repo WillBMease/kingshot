@@ -10,13 +10,12 @@
 // hourly detail older than KEEP_HOURLY_DAYS down to the last snapshot of each tracking day.
 import type pg from "pg";
 import { closeDb, db } from "../lib/db.ts";
-import { backfillChanges, int, mergeMembers, recordChanges, store, type BoardRowIn } from "../lib/collect.ts";
+import { backfillChanges, int, mergeMembers, store, storeWatched, type BoardRowIn } from "../lib/collect.ts";
 import { ALLIANCES, CENSUS_TOP, KID, TRACKED_AIDS, WATCH_TOP } from "../lib/config.ts";
 import { dayKey } from "../lib/days.ts";
 import { writeLastRun } from "../lib/lastRun.ts";
 import { apiGet, type ApiAlliance, type ApiBoard } from "../lib/mightpulse.ts";
 import { trackAway } from "../lib/away.ts";
-import { saveAvatars } from "../lib/avatars.ts";
 import { refreshOutposts } from "../lib/outposts.ts";
 
 const KEEP_HOURLY_DAYS = 14;
@@ -40,39 +39,6 @@ async function dataTime(pool: pg.Pool | null, a: ApiAlliance, fallback: string, 
 }
 const LAST_OURS = "SELECT max(taken_at) AS last FROM roster.snapshots WHERE aid = $1";
 const LAST_WATCH = "SELECT max(taken_at) AS last FROM roster.watch_snapshots WHERE aid = $1";
-
-async function storeWatched(pool: pg.Pool, aid: number, a: ApiAlliance, takenAt: string,
-  kind: "hourly" | "daily" = "hourly"): Promise<number> {
-  const info = a.alliance ?? {};
-  const members = mergeMembers(a);
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    const { rows: [{ id }] } = await client.query<{ id: number }>(
-      `INSERT INTO roster.watch_snapshots (taken_at, aid, abbr, name, power, member_count, power_rank, leader_name, kind)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
-      [takenAt, aid, info.abbr ?? null, info.name ?? null, int(info.power), int(info.count) ?? members.length,
-        int(info.power_rank), info.leader_name ?? null, kind]);
-    await client.query(
-      `INSERT INTO roster.watch_members (snapshot_id, uid, governor_id, nick_name, power, town_center_level, kills,
-         alliance_rank, avatar_url)
-       SELECT $1, * FROM unnest($2::bigint[], $3::bigint[], $4::text[], $5::bigint[], $6::int[], $7::bigint[],
-         $8::int[], $9::text[])
-       ON CONFLICT (snapshot_id, uid) DO NOTHING`,
-      [id, members.map((m) => m.uid), members.map((m) => int(m.governor_id)), members.map((m) => m.nick_name ?? null),
-        members.map((m) => int(m.power)), members.map((m) => int(m.town_center_level)), members.map((m) => int(m.kills)),
-        members.map((m) => int(m.alliance_rank)), members.map(() => null)]); // avatars: roster.avatars
-    await saveAvatars(client, members);
-    await recordChanges(client, "watch", aid, id);
-    await client.query("COMMIT");
-    return members.length;
-  } catch (err) {
-    await client.query("ROLLBACK");
-    throw err;
-  } finally {
-    client.release();
-  }
-}
 
 /**
  * Keep every hourly snapshot for KEEP_HOURLY_DAYS days; older ones only the last of each tracking day.

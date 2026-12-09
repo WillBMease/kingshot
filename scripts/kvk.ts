@@ -3,9 +3,12 @@
 // Safe to run hourly: finished days that are already stored as final are not fetched again.
 //   npm run kvk
 // Cost per run during prep: ~2 + 2 per unfinished phase (overall + today), well under 20.
+// Once there's an opponent, the first run of each tracking day also takes full rosters of the
+// opponent's top OPPONENT_TOP alliances (lib/fullRosters.ts, ~100 requests each, ~1,500 a day).
 import type pg from "pg";
 import { closeDb, db } from "../lib/db.ts";
-import { KID } from "../lib/config.ts";
+import { KID, OPPONENT_TOP } from "../lib/config.ts";
+import { fullRosters, topAlliances } from "../lib/fullRosters.ts";
 import { writeLastRun } from "../lib/lastRun.ts";
 import { ApiError, apiGet } from "../lib/mightpulse.ts";
 
@@ -52,6 +55,17 @@ async function storeRanks(pool: pg.Pool, season: number, type: "players" | "alli
   }
 }
 
+/** The opponent's top alliances with full profiles, once per tracking day. Never fails the KvK run. */
+async function opponentRosters(pool: pg.Pool, kid: number | undefined): Promise<string> {
+  if (!kid || kid === KID) return "no opponent to snapshot";
+  try {
+    const top = await topAlliances(kid, OPPONENT_TOP);
+    return (await fullRosters(pool, kid, top, `opponent #${kid}`)).message;
+  } catch (err) {
+    return `opponent #${kid} rosters: FAILED, ${err instanceof Error ? err.message : err}`;
+  }
+}
+
 async function run(): Promise<{ ok: boolean; message: string }> {
   const pool = await db();
   const { data: usage } = await apiGet<{ mighty?: boolean }>("/usage"); // free call
@@ -80,6 +94,7 @@ async function run(): Promise<{ ok: boolean; message: string }> {
      ON CONFLICT (season, kid) DO UPDATE SET opponent = excluded.opponent, stage = excluded.stage, bye = false,
        score = excluded.score, opponent_score = excluded.opponent_score, updated_at = now()`,
     [season, KID, matchup.opponent?.kid ?? null, matchup.stage ?? null, scores?.score ?? null, scores?.opponent_score ?? null]);
+  const opp = await opponentRosters(pool, matchup.opponent?.kid);
   for (const d of scores?.days ?? [])
     await pool.query(
       `INSERT INTO roster.kvk_days (season, kid, day, name, status, kingdom_score, opponent_score, begin_at, end_at)
@@ -95,7 +110,7 @@ async function run(): Promise<{ ok: boolean; message: string }> {
   try {
     ({ data: overall } = await apiGet<Ranks>(q("players", "overall")));
   } catch (err) {
-    if (is404(err)) return { ok: true, message: `season ${season} vs #${matchup.opponent?.kid}: no prep rankings yet` };
+    if (is404(err)) return { ok: true, message: `season ${season} vs #${matchup.opponent?.kid}: no prep rankings yet; ${opp}` };
     throw err;
   }
   const done: string[] = [`overall ${await storeRanks(pool, season, "players", "overall", overall)}`];
@@ -117,7 +132,7 @@ async function run(): Promise<{ ok: boolean; message: string }> {
       }
     }
   }
-  return { ok: true, message: `season ${season} vs #${matchup.opponent?.kid}, stage ${matchup.stage}: player rows ${done.join(", ")}` };
+  return { ok: true, message: `season ${season} vs #${matchup.opponent?.kid}, stage ${matchup.stage}: player rows ${done.join(", ")}; ${opp}` };
 }
 
 try {

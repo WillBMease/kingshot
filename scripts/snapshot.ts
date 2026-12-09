@@ -8,6 +8,8 @@
 // Raw API responses are archived to data/raw/ unless ROSTER_ARCHIVE_RAW=0 (CI has no lasting disk).
 // Uses full member profiles (heroes, gear, troops, kingdom ranks) at the same cost as basic ones:
 // one request per member of each alliance, plus one for the kingdom board.
+// Then the other top alliances (top WATCH_TOP by power) get a full roster too (lib/fullRosters.ts,
+// ~100 requests each), so every serious player in the kingdom has heroes and gear on file.
 // After the rosters, members seen in a tracked alliance in the last 60 days who aren't in any tracked
 // roster today are looked up by id (one request each), so their history continues while they're away.
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -17,7 +19,8 @@ import type pg from "pg";
 import { closeDb, db } from "../lib/db.ts";
 import { int, mergeMembers, store, type BoardRowIn } from "../lib/collect.ts";
 import { DATA_DIR } from "../lib/paths.ts";
-import { ALLIANCES, KID } from "../lib/config.ts";
+import { ALLIANCES, KID, TRACKED_AIDS, WATCH_TOP } from "../lib/config.ts";
+import { fullRosters } from "../lib/fullRosters.ts";
 import { dayKey } from "../lib/days.ts";
 import { writeLastRun } from "../lib/lastRun.ts";
 import { apiGet, type ApiAlliance, type ApiBoard } from "../lib/mightpulse.ts";
@@ -37,6 +40,20 @@ async function needsSnapshot(pool: pg.Pool, tag: string): Promise<boolean> {
   return !rows[0] || dayKey(rows[0].taken_at) !== today;
 }
 
+/** Full rosters of the kingdom's other top alliances; a few failures are fine, most failing is not. */
+async function otherFull(pool: pg.Pool): Promise<{ ok: boolean; message: string }> {
+  try {
+    const { data: board } = await apiGet<ApiBoard>(`/kingdoms/${KID}/ranks?board=alliance_power&limit=${WATCH_TOP}`);
+    const others = (board.boards?.find((b) => b.key === "alliance_power")?.rows ?? [])
+      .filter((r) => r.aid != null && !TRACKED_AIDS.has(Number(r.aid)))
+      .map((r) => ({ aid: Number(r.aid), abbr: r.abbr ?? null }));
+    const r = await fullRosters(pool, KID, others, "other top alliances");
+    return { ok: r.failed <= Math.max(1, others.length / 5), message: r.message };
+  } catch (err) {
+    return { ok: false, message: `other top alliances: FAILED, ${err instanceof Error ? err.message : err}` };
+  }
+}
+
 async function run(): Promise<{ ok: boolean; message: string }> {
   // Check the key even when we'd skip, so a missing key is reported before the next real run needs it.
   if (!process.env.MIGHTPULSE_KEY?.trim()) throw new Error("MIGHTPULSE_KEY is not set. Add it to web/.env.local");
@@ -49,9 +66,11 @@ async function run(): Promise<{ ok: boolean; message: string }> {
     const keep = await Promise.all(targets.map((t) => needsSnapshot(pool, t.tag)));
     targets = targets.filter((_, i) => keep[i]);
     if (!targets.length) {
-      // Rosters are done; finish the away lookups if an earlier run stopped before them.
+      // Rosters are done; finish the other alliances and away lookups if an earlier run stopped before them.
+      const others = await otherFull(pool);
       const away = await trackAway(pool).catch((err) => `away members FAILED, ${err instanceof Error ? err.message : err}`);
-      return { ok: !away.includes("FAILED"), message: `skipped: every alliance already has a snapshot for ${dayKey(new Date())}; ${away}` };
+      return { ok: !away.includes("FAILED") && others.ok,
+        message: `skipped: every alliance already has a snapshot for ${dayKey(new Date())}; ${others.message}; ${away}` };
     }
   }
 
@@ -110,6 +129,10 @@ async function run(): Promise<{ ok: boolean; message: string }> {
     }
   }
   if (pool) {
+    if (targets.length) await nextMinute();
+    const others = await otherFull(pool);
+    results.push(others.message);
+    if (!others.ok) failed++;
     try { results.push(await trackAway(pool)); } catch (err) {
       failed++;
       results.push(`away members: FAILED, ${err instanceof Error ? err.message : err}`);

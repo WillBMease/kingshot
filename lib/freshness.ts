@@ -18,6 +18,7 @@ const LABELS: [Job, string, string, number][] = [ // job, label, schedule, hours
   ["events", "Event boards", "Daily", 30],
   ["calendar", "Calendar", "Hourly", 3],
   ["kvk", "KvK", "Hourly", 3],
+  ["neighbors", "Neighbour kingdoms", "Daily", 30],
 ];
 
 type RunRow = { job: Job; last_ok: string | null; last_at: string; last_good: boolean; last_message: string };

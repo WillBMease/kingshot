@@ -5,10 +5,9 @@ import { ReadinessSection } from "@/components/ReadinessSection";
 import { GearFocusSection } from "@/components/GearFocus";
 import type { TabProps } from "./AllianceTabPage";
 
-/** Heroes, gear, troops and leaderboard presence from the members' full profiles (our alliances only). */
+/** Heroes, gear, troops and leaderboard presence from the members' full profiles (latest daily capture). */
 export async function ReadinessTab({ alliance }: TabProps) {
-  if (alliance.kind !== "tracked") return null;
-  const r = await getReadiness(alliance.tag);
+  const r = await getReadiness(alliance.kind === "tracked" ? alliance.tag : { aid: alliance.aid });
   if (!r) return <Empty card>No full profiles captured yet. They&apos;re collected once a day.</Empty>;
   const items = readinessInsights(r);
   return (

@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EDGE, NUM, TH } from "@/components/table-kit";
 import { ShowMore } from "@/components/ShowMore";
+import { NeighborsSection, OpponentSection } from "@/components/KvkNeighbors";
 
 export const metadata: Metadata = { title: "KvK" };
 
@@ -84,11 +85,12 @@ async function Body({ searchParams }: { searchParams: PageProps<"/kvk">["searchP
         {lastRun && !lastRun.ok && <Problem><strong>Last KvK check failed:</strong> {lastRun.message}</Problem>}
         <Section title={<>Kingdom #{KID} isn&apos;t in a KvK yet</>}>
           <p>
-            Our kingdom isn&apos;t eligible for the current KvK season. This page fills in on its own once a matchup is
-            announced.
+            Our kingdom isn&apos;t in the current KvK season. This page fills in on its own once a matchup is announced,
+            and from then on the opponent&apos;s top alliances get full daily rosters (heroes, gear, charms).
           </p>
           {lastRun?.ok && <p className="mt-2 text-muted-foreground">Last checked {when(lastRun.at)}.</p>}
         </Section>
+        <NeighborsSection />
       </>
     );
   }
@@ -152,6 +154,8 @@ async function Body({ searchParams }: { searchParams: PageProps<"/kvk">["searchP
         </Section>
       )}
 
+      {!k.bye && k.opponent != null && <OpponentSection kid={k.opponent} />}
+
       <nav aria-label="Prep phase" className="-mx-3 mb-3 flex gap-2 overflow-x-auto px-3 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
         {k.phases.map((p) => {
           const active = p.phase === phase;
@@ -185,6 +189,7 @@ async function Body({ searchParams }: { searchParams: PageProps<"/kvk">["searchP
           <RankTable rows={alliances} players={false} />
         </Section>
       </Columns>
+      <NeighborsSection />
     </>
   );
 }

@@ -1,6 +1,6 @@
 // Kingdom-wide alliance standings over time, from the top-30 board stored with each home-alliance snapshot.
 import { db, type BoardRow, type SnapshotRow } from "./db.ts";
-import { ALLIANCES, HOME, KID } from "./config.ts";
+import { ALLIANCES, HOME, HOME_WATCH, KID } from "./config.ts";
 import { dayKey } from "./days.ts";
 
 const DAY = 86_400_000;
@@ -90,7 +90,7 @@ export async function getCensusAlliances(below = 30): Promise<CensusAlliance[]> 
   }>(
     `WITH latest AS (
        SELECT DISTINCT ON (aid) * FROM roster.watch_snapshots
-       WHERE taken_at > now() - interval '3 days' ORDER BY aid, taken_at DESC)
+       WHERE taken_at > now() - interval '3 days' AND ${HOME_WATCH} ORDER BY aid, taken_at DESC)
      SELECT l.aid, l.power_rank, l.abbr, l.name, l.power, l.member_count, l.taken_at,
        (SELECT w.power FROM roster.watch_snapshots w WHERE w.aid = l.aid AND w.taken_at <= l.taken_at - interval '6 days 12 hours'
         ORDER BY w.taken_at DESC LIMIT 1) AS power7

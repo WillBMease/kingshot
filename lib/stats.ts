@@ -83,6 +83,7 @@ export type Dashboard = {
   hourly: HourPoint[]; // alliance power at every snapshot in the last 48 hours
   pulse: PulsePoint[]; // members active per hourly roster over the last week
   cadence: "hourly" | "daily"; // how often this alliance's roster is checked (daily: the census)
+  profiled?: boolean; // another alliance with full member profiles on file (readiness tab)
   takenAt: string; firstAt: string; historyDays: number; ageHours: number;
   base7: string; base30: string;
   power: number | null; power7: number | null; count: number | null; powerRank: number | null;
@@ -528,13 +529,17 @@ export async function getWatchDashboard(aid: number, asOf?: string): Promise<Das
   if (!watch.length) return null;
   const key = watch.at(-1)!.abbr ?? String(aid);
   const snaps: SnapshotRow[] = watch.map((w) => ({
-    id: w.id, taken_at: w.taken_at, kid: KID, tag: key, kind: "roster", abbr: w.abbr, aid: w.aid, alliance_name: w.name,
+    id: w.id, taken_at: w.taken_at, kid: w.kid ?? KID, tag: key, kind: "roster", abbr: w.abbr, aid: w.aid, alliance_name: w.name,
     alliance_power: w.power, member_count: w.member_count, power_rank: w.power_rank, leader_name: w.leader_name,
     members_fresh: null, members_pending: null,
   }));
-  return buildDashboard({
+  const { rowCount: profiled } = await (await db()).query(
+    `SELECT 1 FROM roster.watch_snapshots s WHERE s.aid = $1 AND s.kind = 'full'
+       AND EXISTS (SELECT 1 FROM roster.watch_profiles p WHERE p.snapshot_id = s.id) LIMIT 1`, [aid]);
+  const d = await buildDashboard({
     key, aid, snaps, asOf, members: watchMembersBySnapshot, isHere: (p) => !p.tag && p.aid === aid,
-    cadence: watch.at(-1)!.kind,
+    // A full daily roster sits alongside the hourly ones for our top alliances; an opponent's has only those.
+    cadence: watch.some((w) => w.kind === "hourly") && watch.at(-1)!.kind !== "daily" ? "hourly" : "daily",
     totals: async (since) => (await (await db()).query<HourPoint>(
       "SELECT taken_at AS at, power, member_count AS count FROM roster.watch_snapshots WHERE aid = $1 AND taken_at >= $2 ORDER BY taken_at",
       [aid, since])).rows,
@@ -543,6 +548,7 @@ export async function getWatchDashboard(aid: number, asOf?: string): Promise<Das
       `SELECT m.uid, s.taken_at, m.power FROM roster.watch_members m JOIN roster.watch_snapshots s ON s.id = m.snapshot_id
        WHERE s.aid = $1 AND s.taken_at >= $2 AND s.kind = 'hourly'`, [aid, since])).rows,
   });
+  return d && { ...d, profiled: !!profiled };
 }
 
 export async function watchMembersBySnapshot(ids: number[]): Promise<Map<number, Map<number, MemberRow>>> {

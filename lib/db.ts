@@ -372,6 +372,79 @@ CREATE TABLE IF NOT EXISTS roster.calendar (
   last_seen_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (kid, name, begin_at)
 );
+-- Other alliances can be in another kingdom (a KvK opponent's top alliances). NULL means ours
+-- (rows from before the column existed; lib/migrate.ts fills them in).
+ALTER TABLE roster.watch_snapshots ADD COLUMN IF NOT EXISTS kid integer;
+CREATE INDEX IF NOT EXISTS watch_snapshots_kid ON roster.watch_snapshots (kid, taken_at);
+-- Full profiles of other alliances' members (kind = 'full' watch snapshots), same layout as member_profiles.
+CREATE TABLE IF NOT EXISTS roster.watch_profiles (
+  snapshot_id bigint NOT NULL REFERENCES roster.watch_snapshots(id) ON DELETE CASCADE,
+  uid bigint NOT NULL,
+  vip integer,
+  x integer,
+  y integer,
+  heroes_hash text REFERENCES roster.profile_blobs(hash),
+  gov_gear_hash text REFERENCES roster.profile_blobs(hash),
+  troops_hash text,
+  gov_gear_hidden boolean,
+  board_types smallint[],
+  board_ranks integer[],
+  board_values bigint[],
+  board_labels text[],
+  shield_until timestamptz,
+  burn_until timestamptz,
+  PRIMARY KEY (snapshot_id, uid)
+);
+CREATE INDEX IF NOT EXISTS watch_profiles_uid ON roster.watch_profiles (uid);
+CREATE INDEX IF NOT EXISTS member_profiles_uid ON roster.member_profiles (uid);
+-- Every full profile, ours and other alliances', with when and where it was taken.
+CREATE OR REPLACE VIEW roster.all_profiles AS
+  SELECT p.snapshot_id, p.uid, p.vip, p.x, p.y, p.heroes_hash, p.gov_gear_hash, p.troops_hash, p.gov_gear_hidden,
+    p.shield_until, p.burn_until, p.troops, p.ranks, p.board_types, p.board_ranks, p.board_values, p.board_labels,
+    s.taken_at, s.tag, s.kid, s.aid, s.abbr
+  FROM roster.member_profiles p JOIN roster.snapshots s ON s.id = p.snapshot_id
+  UNION ALL
+  SELECT p.snapshot_id, p.uid, p.vip, p.x, p.y, p.heroes_hash, p.gov_gear_hash, p.troops_hash, p.gov_gear_hidden,
+    p.shield_until, p.burn_until, NULL::jsonb, NULL::jsonb, p.board_types, p.board_ranks, p.board_values, p.board_labels,
+    s.taken_at, NULL::text, s.kid, s.aid, s.abbr
+  FROM roster.watch_profiles p JOIN roster.watch_snapshots s ON s.id = p.snapshot_id;
+-- Neighbouring kingdoms (likely KvK opponents): daily kingdom stats and the top of two leaderboards.
+CREATE TABLE IF NOT EXISTS roster.kingdom_days (
+  kid integer NOT NULL,
+  day date NOT NULL,                  -- tracking day (lib/days.ts)
+  taken_at timestamptz NOT NULL,
+  opened_on date,
+  player_count integer,
+  active_7d integer,
+  alliance_count integer,
+  power bigint,
+  power_rank integer,
+  power_gain_7d bigint,
+  tc_pushers_7d integer,
+  data jsonb,                         -- the whole kingdom response, for fields not broken out above
+  PRIMARY KEY (kid, day)
+);
+CREATE TABLE IF NOT EXISTS roster.kingdom_board_rows (
+  kid integer NOT NULL,
+  day date NOT NULL,
+  board text NOT NULL,                -- 'alliance_power' | 'personal_power'
+  rank integer NOT NULL,
+  entity bigint,                      -- aid or uid
+  abbr text,
+  name text,
+  score bigint,
+  PRIMARY KEY (kid, day, board, rank)
+);
+-- Every KvK pair of a season (GET /v1/kvk/matchups), one row per kingdom: shows which neighbours are
+-- already in KvK and who they drew.
+CREATE TABLE IF NOT EXISTS roster.kvk_pairs (
+  season integer NOT NULL,
+  kid integer NOT NULL,
+  opponent integer,                   -- NULL for a bye
+  stage text,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (season, kid)
+);
 `;
 
 export type SnapshotRow = {
@@ -407,7 +480,8 @@ export type MemberRow = {
 export type WatchSnapshotRow = {
   id: number; taken_at: string; aid: number; abbr: string | null; name: string | null; power: number | null;
   member_count: number | null; power_rank: number | null; leader_name: string | null;
-  kind: "hourly" | "daily";
+  kind: "hourly" | "daily" | "full";
+  kid: number | null;
 };
 
 export type OutsideRow = {

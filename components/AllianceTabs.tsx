@@ -7,9 +7,10 @@ const LABEL: Record<AllianceTab, string> = {
 };
 
 /** Which tabs an alliance has: profiles and event boards are ours only, activity needs hourly rosters. */
-export function tabsFor(ref: AllianceRef, cadence: "hourly" | "daily"): AllianceTab[] {
+export function tabsFor(ref: AllianceRef, cadence: "hourly" | "daily", profiled = false): AllianceTab[] {
   if (ref.kind === "tracked") return ["overview", "members", "growth", "activity", "changes", "readiness", "participation"];
-  return cadence === "hourly" ? ["overview", "members", "growth", "activity", "changes"] : ["overview", "members", "growth", "changes"];
+  const tabs: AllianceTab[] = cadence === "hourly" ? ["overview", "members", "growth", "activity", "changes"] : ["overview", "members", "growth", "changes"];
+  return profiled ? [...tabs, "readiness"] : tabs;
 }
 
 /** Section tabs under an alliance's header (links, underline style; scrolls sideways on phones). */

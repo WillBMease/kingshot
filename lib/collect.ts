@@ -86,50 +86,7 @@ export async function store(pool: pg.Pool, t: TrackedAlliance, alliance: ApiAlli
         members.map(() => null)]); // avatars live once per player in roster.avatars
     await saveAvatars(client, members);
 
-    // Full profiles: each distinct hero lineup, gear set and troop mix goes to profile_blobs once;
-    // ranks are stored as number arrays. Every member gets a row.
-    const profiled = members.filter((m) => m.heroes || m.ranks || m.gov_gear || m.troops);
-    if (profiled.length) {
-      const blobs = new Map<string, { kind: string; data: unknown }>();
-      const boardNames = new Map<number, string>();
-      const keep = (kind: string, data: unknown) => { const h = hashOf(data); blobs.set(h, { kind, data }); return h; };
-      const rows = profiled.map((m) => {
-        const heroes = m.heroes ? compactHeroes(m.heroes as never[]) : null;
-        const gear = m.gov_gear ? compactGovGear(m.gov_gear) : null;
-        const troops = compactTroops(m.troops);
-        const ranks = packRanks(compactRanks(m.ranks));
-        for (const [t, n] of ranks?.names ?? []) boardNames.set(t, n);
-        return {
-          m, hidden: gear ? gear.hidden : null, ranks,
-          hh: heroes?.length ? keep("heroes", heroes) : null,
-          gh: gear && !gear.hidden ? keep("gov_gear", gear.items) : null,
-          th: troops ? keep("troops", troops) : null,
-        };
-      });
-      if (boardNames.size) await client.query(
-        `INSERT INTO roster.board_names (type, name) SELECT * FROM unnest($1::smallint[], $2::text[])
-         ON CONFLICT (type) DO UPDATE SET name = EXCLUDED.name WHERE roster.board_names.name <> EXCLUDED.name`,
-        [[...boardNames.keys()], [...boardNames.values()]]);
-      await client.query(
-        `INSERT INTO roster.profile_blobs (hash, kind, data, first_seen)
-         SELECT h, k, d::jsonb, $4 FROM unnest($1::text[], $2::text[], $3::text[]) AS t(h, k, d)
-         ON CONFLICT (hash) DO NOTHING`,
-        [[...blobs.keys()], [...blobs.values()].map((b) => b.kind), [...blobs.values()].map((b) => JSON.stringify(b.data)), takenAt]);
-      await client.query(
-        `INSERT INTO roster.member_profiles (snapshot_id, uid, vip, x, y, heroes_hash, gov_gear_hash, troops_hash, gov_gear_hidden,
-           board_types, board_ranks, board_values, board_labels, shield_until, burn_until)
-         SELECT $1, uid, vip, x, y, hh, gh, th, hidden, bt::smallint[], br::int[], bv::bigint[], bl::text[], shield, burn
-         FROM unnest($2::bigint[], $3::int[], $4::int[], $5::int[], $6::text[], $7::text[], $8::text[], $9::bool[],
-           $10::text[], $11::text[], $12::text[], $13::text[], $14::timestamptz[], $15::timestamptz[])
-           AS t(uid, vip, x, y, hh, gh, th, hidden, bt, br, bv, bl, shield, burn)
-         ON CONFLICT (snapshot_id, uid) DO NOTHING`,
-        // Array columns go through unnest as Postgres array literals (unnest can't take arrays of arrays).
-        [sid, rows.map((r) => r.m.uid), rows.map((r) => int(r.m.vip)), rows.map((r) => int(r.m.x)), rows.map((r) => int(r.m.y)),
-          rows.map((r) => r.hh), rows.map((r) => r.gh), rows.map((r) => r.th), rows.map((r) => r.hidden),
-          rows.map((r) => pgArray(r.ranks?.types)), rows.map((r) => pgArray(r.ranks?.ranks)), rows.map((r) => pgArray(r.ranks?.values)),
-          rows.map((r) => pgArray(r.ranks?.labels)),
-          rows.map((r) => isoTime(r.m.shield_endtime)), rows.map((r) => isoTime(r.m.burn_endtime))]);
-    }
+    await storeProfiles(client, "ours", sid, members, takenAt);
 
     await client.query(
       `INSERT INTO roster.kingdom_alliances (snapshot_id, rank, aid, abbr, name, score)
@@ -150,6 +107,98 @@ export async function store(pool: pg.Pool, t: TrackedAlliance, alliance: ApiAlli
 }
 
 
+/**
+ * Full profiles: each distinct hero lineup, gear set and troop mix goes to profile_blobs once;
+ * ranks are stored as number arrays. Every profiled member gets a row in member_profiles (ours) or
+ * watch_profiles (other alliances). Returns how many members had a profile.
+ */
+export async function storeProfiles(client: pg.PoolClient, table: "ours" | "watch", sid: number,
+  members: FullMember[], takenAt: string): Promise<number> {
+  const profiled = members.filter((m) => m.heroes || m.ranks || m.gov_gear || m.troops);
+  if (profiled.length) {
+    const blobs = new Map<string, { kind: string; data: unknown }>();
+    const boardNames = new Map<number, string>();
+    const keep = (kind: string, data: unknown) => { const h = hashOf(data); blobs.set(h, { kind, data }); return h; };
+    const rows = profiled.map((m) => {
+      const heroes = m.heroes ? compactHeroes(m.heroes as never[]) : null;
+      const gear = m.gov_gear ? compactGovGear(m.gov_gear) : null;
+      const troops = compactTroops(m.troops);
+      const ranks = packRanks(compactRanks(m.ranks));
+      for (const [t, n] of ranks?.names ?? []) boardNames.set(t, n);
+      return {
+        m, hidden: gear ? gear.hidden : null, ranks,
+        hh: heroes?.length ? keep("heroes", heroes) : null,
+        gh: gear && !gear.hidden ? keep("gov_gear", gear.items) : null,
+        th: troops ? keep("troops", troops) : null,
+      };
+    });
+    if (boardNames.size) await client.query(
+      `INSERT INTO roster.board_names (type, name) SELECT * FROM unnest($1::smallint[], $2::text[])
+       ON CONFLICT (type) DO UPDATE SET name = EXCLUDED.name WHERE roster.board_names.name <> EXCLUDED.name`,
+      [[...boardNames.keys()], [...boardNames.values()]]);
+    await client.query(
+      `INSERT INTO roster.profile_blobs (hash, kind, data, first_seen)
+       SELECT h, k, d::jsonb, $4 FROM unnest($1::text[], $2::text[], $3::text[]) AS t(h, k, d)
+       ON CONFLICT (hash) DO NOTHING`,
+      [[...blobs.keys()], [...blobs.values()].map((b) => b.kind), [...blobs.values()].map((b) => JSON.stringify(b.data)), takenAt]);
+    await client.query(
+      `INSERT INTO ${table === "ours" ? "roster.member_profiles" : "roster.watch_profiles"} (snapshot_id, uid, vip, x, y, heroes_hash, gov_gear_hash, troops_hash, gov_gear_hidden,
+         board_types, board_ranks, board_values, board_labels, shield_until, burn_until)
+       SELECT $1, uid, vip, x, y, hh, gh, th, hidden, bt::smallint[], br::int[], bv::bigint[], bl::text[], shield, burn
+       FROM unnest($2::bigint[], $3::int[], $4::int[], $5::int[], $6::text[], $7::text[], $8::text[], $9::bool[],
+         $10::text[], $11::text[], $12::text[], $13::text[], $14::timestamptz[], $15::timestamptz[])
+         AS t(uid, vip, x, y, hh, gh, th, hidden, bt, br, bv, bl, shield, burn)
+       ON CONFLICT (snapshot_id, uid) DO NOTHING`,
+      // Array columns go through unnest as Postgres array literals (unnest can't take arrays of arrays).
+      [sid, rows.map((r) => r.m.uid), rows.map((r) => int(r.m.vip)), rows.map((r) => int(r.m.x)), rows.map((r) => int(r.m.y)),
+        rows.map((r) => r.hh), rows.map((r) => r.gh), rows.map((r) => r.th), rows.map((r) => r.hidden),
+        rows.map((r) => pgArray(r.ranks?.types)), rows.map((r) => pgArray(r.ranks?.ranks)), rows.map((r) => pgArray(r.ranks?.values)),
+        rows.map((r) => pgArray(r.ranks?.labels)),
+        rows.map((r) => isoTime(r.m.shield_endtime)), rows.map((r) => isoTime(r.m.burn_endtime))]);
+  }
+
+  return profiled.length;
+}
+
+
+/**
+ * Store one roster of another alliance (roster.watch_*): "hourly" and "daily" are basic rosters of our
+ * kingdom's alliances, "full" adds every member's full profile (roster.watch_profiles). `kid` is the
+ * alliance's kingdom (ours unless it's a KvK opponent's). Returns the number of members.
+ */
+export async function storeWatched(pool: pg.Pool, aid: number, a: ApiAlliance, takenAt: string,
+  kind: "hourly" | "daily" | "full" = "hourly", kid: number = KID): Promise<number> {
+  const info = a.alliance ?? {};
+  const members = mergeMembers(a);
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const { rows: [{ id }] } = await client.query<{ id: number }>(
+      `INSERT INTO roster.watch_snapshots (taken_at, aid, abbr, name, power, member_count, power_rank, leader_name, kind, kid)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
+      [takenAt, aid, info.abbr ?? null, info.name ?? null, int(info.power), int(info.count) ?? members.length,
+        int(info.power_rank), info.leader_name ?? null, kind, kid]);
+    await client.query(
+      `INSERT INTO roster.watch_members (snapshot_id, uid, governor_id, nick_name, power, town_center_level, kills,
+         alliance_rank, avatar_url)
+       SELECT $1, * FROM unnest($2::bigint[], $3::bigint[], $4::text[], $5::bigint[], $6::int[], $7::bigint[],
+         $8::int[], $9::text[])
+       ON CONFLICT (snapshot_id, uid) DO NOTHING`,
+      [id, members.map((m) => m.uid), members.map((m) => int(m.governor_id)), members.map((m) => m.nick_name ?? null),
+        members.map((m) => int(m.power)), members.map((m) => int(m.town_center_level)), members.map((m) => int(m.kills)),
+        members.map((m) => int(m.alliance_rank)), members.map(() => null)]); // avatars: roster.avatars
+    await saveAvatars(client, members);
+    if (kind === "full") await storeProfiles(client, "watch", id, members, takenAt);
+    await recordChanges(client, "watch", aid, id);
+    await client.query("COMMIT");
+    return members.length;
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
 
 /** Only compare with a previous roster this recent; older gaps would show stale joins/leaves. */
 const MAX_GAP_MS = 36 * 3_600_000;

@@ -53,8 +53,7 @@ export async function getTimeline(uid: number, m: MemberHistory): Promise<Timeli
 
   // Full profiles: city moves, VIP and hero upgrades between consecutive captures.
   const { rows } = await (await db()).query<ProfileRow & { taken_at: string }>(
-    `SELECT p.*, s.taken_at FROM roster.member_profiles p JOIN roster.snapshots s ON s.id = p.snapshot_id
-     WHERE p.uid = $1 ORDER BY s.taken_at`, [uid]);
+    `SELECT * FROM roster.all_profiles WHERE uid = $1 ORDER BY taken_at`, [uid]);
   const parts = await profileParts(rows);
   for (let i = 1; i < rows.length; i++) {
     const a = rows[i - 1], b = rows[i], pa = parts[i - 1], pb = parts[i];
