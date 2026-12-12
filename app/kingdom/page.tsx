@@ -14,6 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { EDGE, NUM, TH } from "@/components/table-kit";
 import { ShowMore } from "@/components/ShowMore";
 import { KingdomCompare } from "@/components/KingdomCompare";
+import { CombatCompare } from "@/components/CombatCompare";
 
 export const metadata: Metadata = { title: "Kingdom" };
 
@@ -163,6 +164,8 @@ async function Body() {
           </ShowMore>
         </Section>
       )}
+
+      <Suspense fallback={<Placeholder className="h-[480px]" />}><CombatCompare /></Suspense>
 
       <KingdomCompare id="neighbours" />
     </>
