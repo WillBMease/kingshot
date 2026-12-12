@@ -533,7 +533,12 @@ export type BoardRow = {
 const g = globalThis as typeof globalThis & { __rosterPool?: pg.Pool; __rosterReady?: Promise<void>; __rosterSchema?: string };
 
 export function getPool(): pg.Pool {
-  g.__rosterPool ??= new pg.Pool({ connectionString: DATABASE_URL, max: 5, connectionTimeoutMillis: 5000 });
+  if (!g.__rosterPool) {
+    g.__rosterPool = new pg.Pool({ connectionString: DATABASE_URL, max: 5, connectionTimeoutMillis: 5000 });
+    // An idle connection the server drops (restart, network blip) emits 'error' on the pool; unhandled,
+    // that crashes the process. The pool discards the connection and opens a new one when next needed.
+    g.__rosterPool.on("error", (err) => console.warn(`database connection dropped: ${err.message}`));
+  }
   return g.__rosterPool;
 }
 

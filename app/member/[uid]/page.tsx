@@ -53,13 +53,17 @@ async function Member({ params }: { params: PageProps<"/member/[uid]">["params"]
   const lastTag = [...m.history].reverse().find((h) => h.tag)?.tag ?? null;
   const tags = [...new Set(m.history.map((h) => h.tag).filter(Boolean))];
   const awayLabel = (w: string) => (w === NO_ALLIANCE ? "No alliance" : `[${w}]`);
+  // A player of another kingdom (a neighbour or KvK opponent): our kingdom's map and event boards don't apply.
+  const foreign = m.kingdom;
 
   const kpis: [string, React.ReactNode, React.ReactNode][] = [
     ["Power", fmt(cur?.power ?? lastPt?.power), <><Delta value={gain} /> over {daysTracked} day{daysTracked === 1 ? "" : "s"}</>],
     ["Alliance", m.currentTag ? <Tag>{m.currentTag}</Tag> : m.away ? awayLabel(m.away.where) : "–", cur
       ? (cur.alliance_rank != null ? `R${cur.alliance_rank}` : "rank unknown") + (tags.length > 1 ? ` · also tracked in ${tags.filter((t) => t !== m.currentTag).join(", ")}` : "")
-      : lastTag ? `left [${lastTag}]${m.away ? `, seen ${m.away.date}` : ""}` : "another top alliance"],
-    m.allianceRankByPower
+      : lastTag ? `left [${lastTag}]${m.away ? `, seen ${m.away.date}` : ""}` : foreign ? <>in kingdom #{foreign}</> : "another top alliance"],
+    foreign
+      ? ["Kingdom", <Link key="k" href={`/kingdoms/${foreign}`} className="hover:underline">#{foreign}</Link>, "a neighbouring kingdom"]
+      : m.allianceRankByPower
       ? ["Power position", `#${m.allianceRankByPower}`, `of ${m.allianceSize} in [${m.currentTag}]${kRank ? ` · #${kRank.rank.toLocaleString()} in the kingdom` : ""}`]
       : ["Power position", kRank ? `#${kRank.rank.toLocaleString()}` : "–", kRank ? `of ${kRank.of.toLocaleString()} cities on the map` : "not on the map"],
     ["Town Center", cur?.town_center_level ?? lastPt?.tc ?? "–", firstPt?.tc != null && lastPt?.tc != null && lastPt.tc > firstPt.tc ? `up from ${firstPt.tc}` : "no change tracked"],
@@ -99,7 +103,9 @@ async function Member({ params }: { params: PageProps<"/member/[uid]">["params"]
               {m.names.length > 1 && (
                 <span>Also known as {[...new Set(m.names.map((n) => n.name).reverse())].filter((n) => n !== m.name).join(", ")}</span>
               )}
-              {!cur && <Badge variant="muted">{m.away ? `Away · ${awayLabel(m.away.where)}` : "Not in a tracked alliance"}</Badge>}
+              {!cur && (foreign
+                ? <Badge variant="info" asChild><Link href={`/kingdoms/${foreign}`}>Kingdom #{foreign}</Link></Badge>
+                : <Badge variant="muted">{m.away ? `Away · ${awayLabel(m.away.where)}` : "Not in a tracked alliance"}</Badge>)}
             </p>
           </div>
           <Button variant="outline" size="sm" asChild className="self-start">
@@ -127,13 +133,17 @@ async function Member({ params }: { params: PageProps<"/member/[uid]">["params"]
 
       <PlayerTimeline events={timeline} since={m.history[0]?.date ?? null} />
 
-      {activity && <MemberActivity a={activity} eventCount={events.length} />}
+      {activity && (!foreign || activity.kvk.length > 0) && <MemberActivity a={activity} eventCount={events.length} />}
 
       {profile
         ? <MemberProfileSections p={profile} />
         : (
           <Section title="Heroes & gear">
-            <p className="text-muted-foreground">No full profile captured for this member yet. It&apos;s collected with each daily snapshot.</p>
+            <p className="text-muted-foreground">
+              {foreign
+                ? <>Full profiles (heroes, gear, charms) are collected for our kingdom&apos;s top alliances and, once there&apos;s a matchup, our KvK opponent&apos;s. Kingdom #{foreign} only has daily rosters.</>
+                : <>No full profile captured for this member yet. It&apos;s collected with each daily snapshot.</>}
+            </p>
           </Section>
         )}
 

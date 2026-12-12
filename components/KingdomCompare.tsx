@@ -2,7 +2,8 @@
 // with links to its own page. Used on the kingdom page and /kingdoms.
 import Link from "next/link";
 import { KID, NEIGHBOR_RANGE } from "@/lib/config";
-import { getNeighbors, type Neighbor } from "@/lib/neighbors";
+import { getNeighbors, getPairingStats, type Neighbor, type PairingStats } from "@/lib/neighbors";
+import type { ReactNode } from "react";
 import { fmt, pct } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Empty, Section, Stat, StatGrid } from "@/components/kit";
@@ -15,14 +16,37 @@ import { ShowMore } from "@/components/ShowMore";
 export const growth7 = (n: Neighbor) =>
   n.power != null && n.gain7 != null && n.power - n.gain7 > 0 ? (n.gain7 / (n.power - n.gain7)) * 100 : null;
 
+/**
+ * A kingdom's KvK status: its current pair, or how likely it is to be our opponent by how close its number
+ * is to ours: within the median pairing distance of new kingdoms last season ("likely", half of pairs) or
+ * within the 90th percentile ("possible").
+ */
+export function KvkStatus({ n, stats }: { n: Neighbor; stats: PairingStats | null }) {
+  if (n.kvk) return <Badge variant="info">{n.kvk.opponent ? `vs #${n.kvk.opponent}` : "bye"}</Badge>;
+  const d = Math.abs(n.kid - KID);
+  if (!n.ours && stats && d <= stats.median)
+    return <Badge variant="brand" title={`Within ${stats.median} numbers of us, as half of new kingdoms' opponents were in season ${stats.season}`}>likely</Badge>;
+  if (!n.ours && stats && d <= stats.p90)
+    return <Badge variant="outline" title={`Within ${stats.p90} numbers of us, as 9 in 10 new kingdoms' opponents were in season ${stats.season}`}>possible</Badge>;
+  return <Badge variant="muted">not yet</Badge>;
+}
+
+/** One sentence on how close in number new kingdoms' opponents were last season. */
+export function pairingNote(stats: PairingStats | null): ReactNode {
+  if (!stats) return null;
+  return <> In KvK season {stats.season} the newest kingdoms were paired a median of {stats.median} numbers apart, and 9 in 10 within{" "}
+    {stats.p90}: kingdoms within {stats.median} of us are marked <em>likely</em>, within {stats.p90} <em>possible</em>.</>;
+}
+
 const rankBy = (rows: Neighbor[], us: Neighbor, f: (n: Neighbor) => number | null) =>
   f(us) == null ? null : 1 + rows.filter((n) => (f(n) ?? -Infinity) > f(us)!).length;
 
 export async function KingdomCompare({ id }: { id?: string }) {
-  const rows = (await getNeighbors()).sort((a, b) => (b.power ?? 0) - (a.power ?? 0));
+  const [all, stats] = await Promise.all([getNeighbors(), getPairingStats()]);
+  const rows = all.sort((a, b) => (b.power ?? 0) - (a.power ?? 0));
   const us = rows.find((r) => r.ours);
   const desc = <>Kingdoms #{KID - NEIGHBOR_RANGE}–#{KID + NEIGHBOR_RANGE}, opened around the same time as us: KvK pairs kingdoms of
-    about the same age, so our opponent will very likely be one of these. Updated daily; open a kingdom for its top alliances and players.</>;
+    about the same age, so our opponent will very likely be one of these.{pairingNote(stats)} Updated daily; open a kingdom for its top alliances and players.</>;
   if (!rows.length || !us) {
     return <Section id={id} title="Us vs neighbouring kingdoms" description={desc}><Empty>No neighbour data yet. It&apos;s collected with the daily snapshot.</Empty></Section>;
   }
@@ -55,7 +79,7 @@ export async function KingdomCompare({ id }: { id?: string }) {
                 <TableHead className={cn(TH, "text-right")} title="Combined power of the kingdom's top 10 players">Top 10</TableHead>
                 <TableHead className={cn(TH, "hidden text-right md:table-cell")} title="Players active in the last 7 days">Active</TableHead>
                 <TableHead className={cn(TH, "hidden text-right lg:table-cell")}>7d growth</TableHead>
-                <TableHead className={cn(TH, "hidden lg:table-cell")}>KvK</TableHead>
+                <TableHead className={cn(TH, "hidden sm:table-cell")}>KvK</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -74,9 +98,7 @@ export async function KingdomCompare({ id }: { id?: string }) {
                     <TableCell className={NUM}>{fmt(r.top10)}</TableCell>
                     <TableCell className={cn(NUM, "hidden md:table-cell")}>{fmt(r.active7)}</TableCell>
                     <TableCell className={cn(NUM, "hidden lg:table-cell")}>{g != null ? `+${pct(g)}` : "–"}</TableCell>
-                    <TableCell className="hidden lg:table-cell">
-                      {r.kvk ? <Badge variant="info">{r.kvk.opponent ? `vs #${r.kvk.opponent}` : "bye"}</Badge> : <Badge variant="muted">not yet</Badge>}
-                    </TableCell>
+                    <TableCell className="hidden sm:table-cell"><KvkStatus n={r} stats={stats} /></TableCell>
                   </TableRow>
                 );
               })}

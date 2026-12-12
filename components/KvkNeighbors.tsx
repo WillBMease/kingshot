@@ -2,11 +2,11 @@
 // full rosters for.
 import Link from "next/link";
 import { KID, NEIGHBOR_RANGE, OPPONENT_TOP } from "@/lib/config";
-import { getNeighbors, getOpponentAlliances } from "@/lib/neighbors";
+import { getNeighbors, getOpponentAlliances, getPairingStats } from "@/lib/neighbors";
+import { KvkStatus, pairingNote } from "@/components/KingdomCompare";
 import { fmt, when } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Empty, Section } from "@/components/kit";
-import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EDGE, NUM, TH } from "@/components/table-kit";
 
@@ -14,7 +14,7 @@ import { EDGE, NUM, TH } from "@/components/table-kit";
 const KVK_AGE = 70;
 
 export async function NeighborsSection() {
-  const rows = await getNeighbors();
+  const [rows, stats] = await Promise.all([getNeighbors(), getPairingStats()]);
   const us = rows.find((r) => r.ours);
   return (
     <Section
@@ -22,7 +22,7 @@ export async function NeighborsSection() {
       title="Neighbouring kingdoms"
       description={<>
         KvK pairs kingdoms of about the same age, and kingdoms open in number order, so our opponent will very likely be
-        one of these. A kingdom joins KvK at about {KVK_AGE} days old.
+        one of these. A kingdom joins KvK at about {KVK_AGE} days old.{pairingNote(stats)}
         {us?.ageDays != null && <> We&apos;re {us.ageDays} days old.</>} Kingdoms #{KID - NEIGHBOR_RANGE}–#{KID + NEIGHBOR_RANGE},
         updated daily.
       </>}
@@ -65,9 +65,7 @@ export async function NeighborsSection() {
                   {r.topAlliance ? <span className="block truncate"><span className="font-mono text-xs font-semibold">[{r.topAlliance.abbr}]</span> <span className="font-mono text-xs text-muted-foreground">{fmt(r.topAlliance.power)}</span></span> : "–"}
                 </TableCell>
                 <TableCell>
-                  {r.kvk
-                    ? <Badge variant="info">{r.kvk.opponent ? `vs #${r.kvk.opponent}` : "bye"}</Badge>
-                    : <Badge variant="muted">not yet</Badge>}
+                  <KvkStatus n={r} stats={stats} />
                 </TableCell>
               </TableRow>
             ))}

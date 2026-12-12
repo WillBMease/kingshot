@@ -128,6 +128,7 @@ export type Presence = {
   tag: string | null; // tracked alliance they were in
   aid: number | null; // the alliance's id, whichever it was (null = none / unknown)
   outside: string | null; // otherwise: another alliance's tag, or "no alliance" (null = not looked up)
+  kid?: number | null; // kingdom of that sighting, when known (another kingdom's rosters: neighbours, a KvK opponent)
   at: string; // when it was recorded
 };
 
@@ -185,13 +186,13 @@ export async function presence(uids?: number[], { lookups = false } = {}): Promi
     const s = watchById.get(r.snapshot_id)!;
     put(r.uid, { power: r.power, tc: r.town_center_level, kills: r.kills, rank: r.alliance_rank,
       name: r.nick_name, gid: r.governor_id, avatar: avatar(r), tag: null, aid: s.aid,
-      outside: s.abbr || s.name || String(s.aid), at: s.taken_at });
+      outside: s.abbr || s.name || String(s.aid), kid: s.kid ?? KID, at: s.taken_at });
   }
   for (const r of outRows) {
     const tracked = ALLIANCES.find((a) => a.aid === r.aid); // caught moving between the two roster calls
     put(r.uid, { power: r.power, tc: r.town_center_level, kills: r.kills, rank: tracked ? r.alliance_rank : null,
       name: r.nick_name, gid: r.governor_id, avatar: avatar(r), tag: tracked?.tag ?? null, aid: r.aid,
-      outside: tracked ? null : r.alliance_abbr || (r.aid ? r.alliance_name : null) || NO_ALLIANCE, at: r.taken_at });
+      outside: tracked ? null : r.alliance_abbr || (r.aid ? r.alliance_name : null) || NO_ALLIANCE, kid: r.kid, at: r.taken_at });
   }
   if (lookups && uids?.length) {
     // The position pass's daily lookups (any player in the kingdom), only for days no roster covers.
@@ -737,6 +738,7 @@ export type MemberHistory = {
   currentTag: string | null;
   allianceRankByPower: number | null; allianceSize: number;
   away: { where: string; aid: number | null; power: number | null; date: string } | null; // latest sighting outside, if not in one now
+  kingdom: number | null; // set when that latest sighting was in another kingdom (a neighbour or KvK opponent)
   names: NameRun[]; // every name they've gone by, oldest first
   history: MemberHistoryPoint[];
 };
@@ -776,6 +778,7 @@ export async function getMemberHistory(uid: number): Promise<MemberHistory | nul
     allianceRankByPower: idx >= 0 ? idx + 1 : null, allianceSize: roster.length,
     names: nameRuns(mine),
     away: idx < 0 && last.outside ? { where: last.outside, aid: last.aid, power: last.power, date: day(last.at) } : null,
+    kingdom: idx < 0 && last.kid != null && last.kid !== KID ? last.kid : null,
     history,
   };
 }

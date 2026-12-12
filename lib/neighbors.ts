@@ -138,3 +138,22 @@ export async function getKingdomDetail(kid: number): Promise<KingdomDetail | nul
     rank: { power: rankOf((n) => n.power), top10: rankOf((n) => n.top10), of: all.length },
   };
 }
+
+export type PairingStats = { season: number; n: number; median: number; p90: number; max: number };
+
+/**
+ * How far apart (in kingdom numbers) the newest kingdoms in the current KvK season were paired: the
+ * 200 highest-numbered kingdoms in it. KvK takes kingdoms in age batches and pairs them within small
+ * blocks of consecutive numbers, so this says how close our opponent's number will likely be.
+ */
+export async function getPairingStats(): Promise<PairingStats | null> {
+  const { rows: [r] } = await (await db()).query<{ season: number | null; n: number; median: number | null; p90: number | null; max: number | null }>(
+    `WITH cur AS (SELECT * FROM roster.kvk_pairs WHERE season = (SELECT max(season) FROM roster.kvk_pairs) AND opponent IS NOT NULL),
+          recent AS (SELECT * FROM cur WHERE kid > (SELECT max(kid) FROM cur) - 200)
+     SELECT max(season) AS season, count(*)::int AS n,
+       percentile_cont(0.5) WITHIN GROUP (ORDER BY abs(kid - opponent)) AS median,
+       percentile_cont(0.9) WITHIN GROUP (ORDER BY abs(kid - opponent)) AS p90,
+       max(abs(kid - opponent)) AS max FROM recent`);
+  if (!r?.season || !r.n) return null;
+  return { season: r.season, n: r.n, median: Math.round(r.median ?? 0), p90: Math.round(r.p90 ?? 0), max: Number(r.max) };
+}
