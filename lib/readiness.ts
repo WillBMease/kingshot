@@ -1,4 +1,6 @@
 // Views over full member profiles: alliance combat readiness and one member's heroes/gear history.
+import { cacheLife } from "next/cache";
+import { DATA_CACHE } from "./cache.ts";
 import { charmSummary } from "./govGear.ts";
 import { calibrate, estimateGov, gearStep, stepLabel, type GovCalibration, type GovEstimate } from "./govEstimate.ts";
 import { db, type ProfileRow } from "./db.ts";
@@ -69,18 +71,17 @@ export type Readiness = {
   coverage: { profiled: number; members: number; gearVisible: number };
 };
 
-let calCache: { at: number; cal: GovCalibration } | null = null;
 
 /** Trial → gear/charm fit from every player who shows their gear (latest profile in the last 14 days, any alliance). */
 export async function govCalibration(): Promise<GovCalibration> {
-  if (calCache && Date.now() - calCache.at < 10 * 60_000) return calCache.cal;
+  "use cache: remote";
+  cacheLife(DATA_CACHE);
   const { rows } = await (await db()).query<ProfileRow>(
     `SELECT DISTINCT ON (p.uid) p.* FROM roster.all_profiles p
      WHERE p.gov_gear_hash IS NOT NULL AND p.taken_at > now() - interval '14 days'
      ORDER BY p.uid, p.taken_at DESC`);
   const parts = await profileParts(rows);
   const cal = calibrate(parts.map((p) => ({ boards: p.ranks?.boards, items: p.gear ?? [] })));
-  calCache = { at: Date.now(), cal };
   return cal;
 }
 
@@ -115,6 +116,8 @@ function govFields(gear: GovGearItem[] | null, seenAt: string | null, est: GovEs
  * or another alliance (our kingdom's top alliances, a KvK opponent's) by aid.
  */
 export async function getReadiness(who: string | { aid: number }): Promise<Readiness | null> {
+  "use cache: remote";
+  cacheLife(DATA_CACHE);
   const pool = await db();
   const [snaps, profiles, members_] = typeof who === "string"
     ? ["roster.snapshots", "roster.member_profiles", "roster.member_snapshots"]
@@ -240,6 +243,8 @@ export function heroDiff(oldHeroes: Hero[], heroes: Hero[]): HeroChange[] {
 
 /** Latest full profile for a member, plus what changed in their heroes since tracking began. */
 export async function getMemberProfile(uid: number): Promise<MemberProfile | null> {
+  "use cache: remote";
+  cacheLife(DATA_CACHE);
   if (!Number.isSafeInteger(uid)) return null;
   const { rows } = await (await db()).query<ProfileRow & { taken_at: string; tag: string | null; abbr: string | null; kid: number | null }>(
     `SELECT * FROM roster.all_profiles WHERE uid = $1 ORDER BY taken_at`, [uid]);

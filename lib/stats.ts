@@ -1,4 +1,6 @@
 // Turn stored snapshots into dashboard, breakdown, insight and member-history views.
+import { cacheLife } from "next/cache";
+import { DATA_CACHE } from "./cache.ts";
 import { db, type BoardRow, type MemberRow, type OutsideRow, type SnapshotRow, type WatchSnapshotRow } from "./db.ts";
 import { ALLIANCES, findAlliance, HOME, KID, NO_ALLIANCE, TRACKED_AIDS } from "./config.ts";
 import { dayKey } from "./days.ts";
@@ -509,6 +511,8 @@ export function pulseOf(rows: { uid: number; taken_at: string; power: number | n
 
 /** Pass `asOf` (a tracking day) to see the alliance as it was at the end of that day. */
 export async function getDashboard(tag: string, asOf?: string): Promise<Dashboard | null> {
+  "use cache: remote";
+  cacheLife(DATA_CACHE);
   const a = findAlliance(tag);
   if (!a) return null;
   return buildDashboard({
@@ -525,6 +529,8 @@ export async function getDashboard(tag: string, asOf?: string): Promise<Dashboar
 
 /** Dashboard for one of the other top alliances (basic hourly rosters only, no profiles). */
 export async function getWatchDashboard(aid: number, asOf?: string): Promise<Dashboard | null> {
+  "use cache: remote";
+  cacheLife(DATA_CACHE);
   if (!Number.isSafeInteger(aid) || TRACKED_AIDS.has(aid)) return null;
   const watch = upTo(await dailyWatchSnapshots(aid), asOf);
   if (!watch.length) return null;
@@ -748,6 +754,8 @@ export type MemberHistory = {
  * lookups made while they weren't in either (so leaving, switching and coming back don't break it).
  */
 export async function getMemberHistory(uid: number): Promise<MemberHistory | null> {
+  "use cache: remote";
+  cacheLife(DATA_CACHE);
   if (!Number.isSafeInteger(uid)) return null;
   const { days, snaps, by } = await presence([uid], { lookups: true });
   const mine = by.get(uid);

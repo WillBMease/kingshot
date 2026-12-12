@@ -2,6 +2,8 @@
 // (ours daily; the other top alliances daily since lib/fullRosters.ts). Averages are over each
 // alliance's core: its CORE strongest members by power, the ones who rally and garrison, so farm
 // accounts and new joiners don't drag the numbers down.
+import { cacheLife } from "next/cache";
+import { DATA_CACHE } from "./cache.ts";
 import { db } from "./db.ts";
 import { ALLIANCES, HOME, HOME_WATCH } from "./config.ts";
 import { stepLabel } from "./govEstimate.ts";
@@ -49,11 +51,10 @@ function summarize(rows: ReadinessRow[], ladder: [number, string][]) {
   };
 }
 
-let cache: { at: number; rows: CombatRow[] } | null = null;
-
 /** Our alliances and every other home-kingdom alliance with full profiles from the last 3 days, by power. */
 export async function getCombatComparison(): Promise<CombatRow[]> {
-  if (cache && Date.now() - cache.at < 10 * 60_000) return cache.rows;
+  "use cache: remote";
+  cacheLife(DATA_CACHE);
   const pool = await db();
   const { rows: others } = await pool.query<{ aid: string; abbr: string | null; name: string | null; power: string | null }>(
     `SELECT DISTINCT ON (aid) aid, abbr, name, power FROM roster.watch_snapshots s
@@ -80,6 +81,5 @@ export async function getCombatComparison(): Promise<CombatRow[]> {
       takenAt: r.takenAt, ...summarize(r.rows, cal.ladder) };
   }));
   const rows = out.filter((x): x is CombatRow => x != null).sort((a, b) => (b.coreTop ?? 0) - (a.coreTop ?? 0));
-  cache = { at: Date.now(), rows };
   return rows;
 }

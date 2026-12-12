@@ -1,5 +1,7 @@
 // Neighbouring kingdoms (likely KvK opponents) from scripts/neighbors.ts, and the alliances of a KvK
 // opponent we hold full rosters for (scripts/kvk.ts).
+import { cacheLife } from "next/cache";
+import { DATA_CACHE } from "./cache.ts";
 import { db } from "./db.ts";
 import { KID } from "./config.ts";
 
@@ -18,6 +20,8 @@ const num = (v: unknown) => (v == null ? null : Number(v));
 
 /** Latest stored day of every kingdom in range, by number. */
 export async function getNeighbors(): Promise<Neighbor[]> {
+  "use cache: remote";
+  cacheLife(DATA_CACHE);
   const pool = await db();
   const { rows } = await pool.query<{
     kid: number; day: string; opened_on: string | null; power: string | null; power_gain_7d: string | null;
@@ -94,6 +98,8 @@ export type KingdomDetail = {
 
 /** One neighbouring kingdom: its latest stats, power history and top-100 boards, with links where we hold rosters. */
 export async function getKingdomDetail(kid: number): Promise<KingdomDetail | null> {
+  "use cache: remote";
+  cacheLife(DATA_CACHE);
   if (!Number.isSafeInteger(kid)) return null;
   const all = await getNeighbors();
   const me = all.find((n) => n.kid === kid);
@@ -147,6 +153,8 @@ export type PairingStats = { season: number; n: number; median: number; p90: num
  * blocks of consecutive numbers, so this says how close our opponent's number will likely be.
  */
 export async function getPairingStats(): Promise<PairingStats | null> {
+  "use cache: remote";
+  cacheLife(DATA_CACHE);
   const { rows: [r] } = await (await db()).query<{ season: number | null; n: number; median: number | null; p90: number | null; max: number | null }>(
     `WITH cur AS (SELECT * FROM roster.kvk_pairs WHERE season = (SELECT max(season) FROM roster.kvk_pairs) AND opponent IS NOT NULL),
           recent AS (SELECT * FROM cur WHERE kid > (SELECT max(kid) FROM cur) - 200)
