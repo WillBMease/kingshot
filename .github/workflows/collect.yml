@@ -24,12 +24,14 @@ on:
         options: [hourly, snapshot, refresh, events, kvk, calendar, positions, neighbors]
         default: snapshot
       if_missing:
-        description: "Snapshot: skip if today's tracking day already has one (for backup triggers)"
+        description: "Skip if already done (snapshot: today's tracking day has one; positions: a pass in the last 4 hours). For backup triggers"
         type: boolean
         default: false
 
 concurrency:
-  group: collect-${{ github.event.schedule || inputs.job }}
+  # One queue per job, whether started by GitHub's schedule or by hand/a backup trigger, so a late
+  # scheduled run and its backup run one after the other (and the second skips) instead of together.
+  group: collect-${{ inputs.job || (github.event.schedule == '17 * * * *' && 'hourly') || (github.event.schedule == '47 */6 * * *' && 'positions') || 'snapshot' }}
   cancel-in-progress: false
 
 jobs:
@@ -69,4 +71,4 @@ jobs:
         run: node scripts/neighbors.ts
       - name: Map positions
         if: env.JOB == 'positions'
-        run: node scripts/positions.ts
+        run: node scripts/positions.ts ${{ (github.event_name == 'schedule' || inputs.if_missing) && '--if-stale=4' || '' }}

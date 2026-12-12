@@ -3,6 +3,7 @@
 # (scripts/com.kingshot.github-trigger.plist) because GitHub's own schedule hasn't been firing.
 # The jobs still run on GitHub; this only starts them, using this Mac's `gh` login.
 #   - every run: start the hourly job (rosters of the tracked + top alliances, KvK, event calendar)
+#   - 01/07/13/19 UTC: start map positions, unless a pass ran in the last 4 hours
 #   - 22:00–09:59 UTC: start the daily snapshot once per tracking day, again only if that run failed
 # If the Mac was asleep, launchd runs this once on wake.
 export PATH=/opt/homebrew/bin:/usr/bin:/bin
@@ -31,6 +32,12 @@ if dispatch hourly > /dev/null; then echo "hourly started"
 else dispatch kvk > /dev/null && echo "kvk started (hourly not available)"; fi
 
 hour=$(date -u +%H)
+
+# Map positions: GitHub's 6-hourly schedule (:47 of 00/06/12/18 UTC) drops most runs, so start a
+# pass the hour after each slot; it does nothing if the scheduled one ran (if_missing → --if-stale=4).
+if (( 10#$hour % 6 == 1 )); then
+  dispatch positions -f if_missing=true > /dev/null && echo "positions started (skips if a pass ran in the last 4h)"
+fi
 if (( 10#$hour >= 22 || 10#$hour < 10 )); then
   day=$(date -u -v-12H +%F)   # tracking days run 12:00–12:00 UTC (lib/days.ts)
   sday= sid=
