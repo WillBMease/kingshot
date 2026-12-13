@@ -56,7 +56,11 @@ export function MovesFeed({ moves }: { moves: Move[] }) {
                   <td className="py-2 pr-3 align-top">
                     <div className="max-w-44 sm:max-w-64">
                       <MemberLink uid={m.uid} name={m.name} avatar={m.avatar} size={28}
-                        sub={<span suppressHydrationWarning className="font-sans sm:hidden">{at(m.at)}</span>} />
+                        sub={m.wasName ? (
+                          <span className="font-sans">
+                            <span suppressHydrationWarning className="sm:hidden">{at(m.at)} · </span>was {m.wasName}
+                          </span>
+                        ) : <span suppressHydrationWarning className="font-sans sm:hidden">{at(m.at)}</span>} />
                     </div>
                   </td>
                   <td className="py-2 pr-3 align-middle">

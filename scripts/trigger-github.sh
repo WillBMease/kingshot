@@ -2,7 +2,7 @@
 # Backup trigger for the GitHub Actions "collect" workflow, run hourly by launchd
 # (scripts/com.kingshot.github-trigger.plist) because GitHub's own schedule hasn't been firing.
 # The jobs still run on GitHub; this only starts them, using this Mac's `gh` login.
-#   - every run: start the hourly job (rosters of the tracked + top alliances, KvK, event calendar)
+#   - every run: start the hourly job (rosters of the tracked + top alliances, KvK, event calendar, event boards)
 #   - 01/07/13/19 UTC: start map positions, unless a pass ran in the last 4 hours
 #   - 22:00–09:59 UTC: start the daily snapshot once per tracking day, again only if that run failed
 # If the Mac was asleep, launchd runs this once on wake.

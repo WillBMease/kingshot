@@ -15,7 +15,7 @@ const LABELS: [Job, string, string, number][] = [ // job, label, schedule, hours
   ["refresh", "Rosters", "Hourly", 3],
   ["snapshot", "Heroes & gear", "Daily", 30],
   ["positions", "Map positions", "Every 6 hours", 14],
-  ["events", "Event boards", "Daily", 30],
+  ["events", "Event boards", "Hourly", 3],
   ["calendar", "Calendar", "Hourly", 3],
   ["kvk", "KvK", "Hourly", 3],
   ["neighbors", "Neighbour kingdoms", "Daily", 30],

@@ -220,3 +220,52 @@ export async function getMemberActivity(uid: number): Promise<{
     kvk: kv.map((k) => ({ season: k.season, phase: k.phase, label: phaseLabel(k.phase), rank: k.rank, score: k.score, final: !!k.final })),
   };
 }
+
+/** The four event types MightPulse publishes boards for, as the calendar and the boards name them. */
+export const BOARD_TYPES = ["Officer Project", "Armament Competition", "All Out", "Strongest Governor"] as const;
+
+export type BoardStatus = {
+  name: (typeof BOARD_TYPES)[number];
+  last: { href: string; short: string } | null;         // newest stored board of this type
+  running: { endAt: string } | null;                     // on the calendar now
+  awaiting: { endAt: string } | null;                    // ended in the last 3 days with no board stored yet
+  next: { beginAt: string; endAt: string } | null;       // next on the calendar
+};
+
+/**
+ * Where each board type stands: the newest stored board and what the in-game calendar says about the
+ * next one. Explains quiet stretches (only one type may run for weeks).
+ */
+export async function getBoardTracker(): Promise<BoardStatus[]> {
+  const pool = await db();
+  const [{ rows: last }, { rows: cal }] = await Promise.all([
+    pool.query<EventDbRow>(
+      `SELECT DISTINCT ON (lower(name)) * FROM roster.events WHERE kid = $1 AND name IS NOT NULL
+       ORDER BY lower(name), end_at DESC NULLS LAST`, [KID]),
+    pool.query<{ name: string; begin_at: string; end_at: string; stored: boolean }>(
+      `SELECT c.name, c.begin_at, c.end_at, EXISTS (
+         SELECT 1 FROM roster.events e WHERE e.kid = c.kid AND lower(e.name) = lower(c.name)
+           AND e.begin_at >= c.begin_at - interval '1 day' AND e.begin_at < c.end_at) AS stored
+       FROM roster.calendar c
+       WHERE c.kid = $1 AND lower(c.name) = ANY($2::text[]) AND c.end_at > now() - interval '3 days'
+       ORDER BY c.begin_at`, [KID, BOARD_TYPES.map((t) => t.toLowerCase())]),
+  ]);
+  const now = Date.now();
+  const iso = (s: string) => new Date(s).toISOString();
+  return BOARD_TYPES.map((name) => {
+    const key = name.toLowerCase();
+    const l = last.find((r) => r.name?.toLowerCase() === key);
+    const mine = cal.filter((c) => c.name.toLowerCase() === key);
+    const running = mine.find((c) => Date.parse(c.begin_at) <= now && Date.parse(c.end_at) > now);
+    const awaiting = mine.filter((c) => Date.parse(c.end_at) <= now && !c.stored).at(-1);
+    const next = mine.find((c) => Date.parse(c.begin_at) > now);
+    const m = l ? toMeta(l) : null;
+    return {
+      name,
+      last: m ? { href: `/events/${m.slug}/${m.dateKey}`, short: m.short } : null,
+      running: running ? { endAt: iso(running.end_at) } : null,
+      awaiting: awaiting ? { endAt: iso(awaiting.end_at) } : null,
+      next: next ? { beginAt: iso(next.begin_at), endAt: iso(next.end_at) } : null,
+    };
+  });
+}

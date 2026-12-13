@@ -13,6 +13,7 @@ export type Move = {
   at: string; // when it was first seen (the change happened since `prevAt`)
   prevAt: string;
   uid: number; name: string; power: number | null; avatar: string | null;
+  wasName: string | null; // the name at the time of the move, when they've been renamed since
   from: Side | null; // null = came from outside the alliances we follow
   to: Side | null;   // null = went somewhere we haven't seen yet
   kind: "move" | "join" | "leave";
@@ -72,7 +73,7 @@ export async function getMoves(days = 14): Promise<Moves> {
       moves.push({
         at: [join?.at, leave?.at].filter(Boolean).sort().at(-1)!,
         prevAt: [join?.prev_at, leave?.prev_at].filter(Boolean).sort()[0]!,
-        uid, name: last.nick_name ?? String(uid), power: last.power, avatar: avatarSrc(avatarOf.get(uid) ?? null),
+        uid, name: last.nick_name ?? String(uid), wasName: null, power: last.power, avatar: avatarSrc(avatarOf.get(uid) ?? null),
         from: leave ? side(Number(leave.aid), leave.abbr) : null,
         to,
         kind: join && leave ? "move" : join ? "join" : "leave",
@@ -80,6 +81,26 @@ export async function getMoves(days = 14): Promise<Moves> {
     }
   }
   moves.sort((a, b) => b.at.localeCompare(a.at));
+
+  // Show everyone under their current name: the newest roster row or away lookup that has one.
+  const { rows: current } = ids.length ? await pool.query<{ uid: number; name: string }>(
+    `SELECT DISTINCT ON (uid) uid, name FROM (
+       (SELECT DISTINCT ON (m.uid) m.uid, m.nick_name AS name, s.taken_at AS seen FROM roster.member_snapshots m
+         JOIN roster.snapshots s ON s.id = m.snapshot_id WHERE m.uid = ANY($1::bigint[]) AND m.nick_name IS NOT NULL
+         ORDER BY m.uid, m.snapshot_id DESC)
+       UNION ALL
+       (SELECT DISTINCT ON (m.uid) m.uid, m.nick_name, s.taken_at FROM roster.watch_members m
+         JOIN roster.watch_snapshots s ON s.id = m.snapshot_id WHERE m.uid = ANY($1::bigint[]) AND m.nick_name IS NOT NULL
+         ORDER BY m.uid, m.snapshot_id DESC)
+       UNION ALL
+       (SELECT DISTINCT ON (uid) uid, nick_name, taken_at FROM roster.outside_snapshots
+         WHERE uid = ANY($1::bigint[]) AND nick_name IS NOT NULL ORDER BY uid, taken_at DESC)) x
+     ORDER BY uid, seen DESC`, [ids]) : { rows: [] };
+  const nameNow = new Map(current.map((c) => [Number(c.uid), c.name]));
+  for (const m of moves) {
+    const now = nameNow.get(m.uid);
+    if (now && now !== m.name) { m.wasName = m.name; m.name = now; }
+  }
 
   // Net flow per alliance over the period.
   const flow = new Map<number, FlowRow>();
