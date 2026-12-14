@@ -14,7 +14,7 @@ type Recent = { href: string; label: string; sub: string; avatar?: string | null
 
 const TABS = [
   ["", "Overview"], ["members", "Members"], ["growth", "Growth"], ["activity", "Activity"],
-  ["changes", "Changes"], ["readiness", "Readiness"], ["participation", "Participation"],
+  ["changes", "Changes"], ["readiness", "Readiness"], ["participation", "Participation"], ["bear", "Bear Trap"],
 ] as const;
 const SITE: Page[] = [
   { href: "/kingdom", label: "Kingdom", hint: "Top alliances", keywords: "kingdom alliances standings top" },

@@ -5,7 +5,7 @@ export type AllianceRef =
   | { kind: "tracked"; tag: string; aid: number }
   | { kind: "watch"; aid: number };
 
-export type AllianceTab = "overview" | "members" | "growth" | "activity" | "changes" | "readiness" | "participation";
+export type AllianceTab = "overview" | "members" | "growth" | "activity" | "changes" | "readiness" | "participation" | "bear";
 
 /** Path of an alliance's overview page; tabs live under it. */
 export const refBase = (r: AllianceRef) => (r.kind === "tracked" ? `/${r.tag}` : `/kingdom/${r.aid}`);

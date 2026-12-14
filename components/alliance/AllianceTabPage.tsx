@@ -19,6 +19,7 @@ import { ActivityTab } from "./ActivityTab";
 import { ChangesTab } from "./ChangesTab";
 import { ReadinessTab } from "./ReadinessTab";
 import { ParticipationTab } from "./ParticipationTab";
+import { BearTab } from "./BearTab";
 
 export type RouteParams = Promise<{ tag?: string; aid?: string }>;
 export type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -26,7 +27,7 @@ export type TabProps = { alliance: AllianceRef; d: Dashboard; sp: Record<string,
 
 const TITLE: Record<AllianceTab, string> = {
   overview: "", members: "Members", growth: "Growth", activity: "Activity",
-  changes: "Changes", readiness: "Readiness", participation: "Participation",
+  changes: "Changes", readiness: "Readiness", participation: "Participation", bear: "Bear Trap",
 };
 
 export const loadDashboard = (r: AllianceRef, asOf?: string) =>
@@ -132,6 +133,7 @@ async function Body({ params, searchParams, tab }: { params: RouteParams; search
       {tab === "changes" && <ChangesTab {...body} />}
       {tab === "readiness" && <ReadinessTab {...body} />}
       {tab === "participation" && alliance.kind === "tracked" && <ParticipationTab {...body} />}
+      {tab === "bear" && alliance.kind === "tracked" && <BearTab {...body} />}
     </>
   );
 }

@@ -30,6 +30,14 @@ Live site: https://kingshot-two.vercel.app (Vercel). Data: Neon Postgres. Collec
   - **`/participation`**: one row per member with 7-day growth, days without growth, placements on the
     latest kingdom event boards, KvK prep points per day and flags. Event and KvK boards only publish
     the top 100, so a blank cell means "below the board's last place", never "zero".
+  - **`/bear`**: Bear Trap damage rankings over time, each run's board, who missed the latest run, and
+    a suggested 5-wave split (members by average damage over their last 3 runs). The game shows these
+    boards only inside the alliance and MightPulse doesn't have them, so each run is read off in-game
+    screenshots into a CSV (`rank,name,damage[,uid]`) and loaded with
+    `npm run bear -- data/bear/<file>.csv --date YYYY-MM-DD --trap 1|2` (`--dry-run` to check name
+    matches first, `--replace` to redo a run). Names are matched to members by current name, then
+    any earlier name in the alliance, then loosely (case, accents, an "Arizona" prefix); a `uid`
+    column pins one by hand.
 - **`/member/[uid]`**: one member's power chart and daily log across every tracked alliance (and days
   away from them, from the lookups below), arena
   defense heroes (gear as tiles colored by rarity), troops, VIP, shield, governor gear, leaderboard ranks,

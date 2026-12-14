@@ -3,12 +3,12 @@ import { tabHref, type AllianceRef, type AllianceTab } from "@/lib/alliance-ref"
 
 const LABEL: Record<AllianceTab, string> = {
   overview: "Overview", members: "Members", growth: "Growth", activity: "Activity",
-  changes: "Changes", readiness: "Readiness", participation: "Participation",
+  changes: "Changes", readiness: "Readiness", participation: "Participation", bear: "Bear Trap",
 };
 
 /** Which tabs an alliance has: profiles and event boards are ours only, activity needs hourly rosters. */
 export function tabsFor(ref: AllianceRef, cadence: "hourly" | "daily", profiled = false): AllianceTab[] {
-  if (ref.kind === "tracked") return ["overview", "members", "growth", "activity", "changes", "readiness", "participation"];
+  if (ref.kind === "tracked") return ["overview", "members", "growth", "activity", "changes", "readiness", "participation", "bear"];
   const tabs: AllianceTab[] = cadence === "hourly" ? ["overview", "members", "growth", "activity", "changes"] : ["overview", "members", "growth", "changes"];
   return profiled ? [...tabs, "readiness"] : tabs;
 }

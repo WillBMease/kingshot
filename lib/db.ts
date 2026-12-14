@@ -312,6 +312,28 @@ CREATE TABLE IF NOT EXISTS roster.event_rows (
   FOREIGN KEY (event_id, board) REFERENCES roster.event_boards(event_id, board) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS event_rows_uid ON roster.event_rows (uid);
+-- Bear Trap damage rankings. The game shows them only inside the alliance and MightPulse doesn't have
+-- them, so they come from in-game screenshots via scripts/bear.ts. One run per alliance, day and trap.
+CREATE TABLE IF NOT EXISTS roster.bear_runs (
+  id bigserial PRIMARY KEY,
+  tag text NOT NULL,                  -- our permanent alliance tag (config.ts)
+  aid bigint NOT NULL,
+  run_on date NOT NULL,               -- game day (UTC) of the run
+  trap smallint NOT NULL,             -- Trap 1 or Trap 2
+  source text,                        -- the file it was imported from
+  imported_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (tag, run_on, trap)
+);
+CREATE TABLE IF NOT EXISTS roster.bear_rows (
+  run_id bigint NOT NULL REFERENCES roster.bear_runs(id) ON DELETE CASCADE,
+  rank integer NOT NULL,
+  name text NOT NULL,                 -- as shown on the board, without the [TAG] prefix
+  damage bigint NOT NULL,
+  uid bigint,                         -- NULL when the name couldn't be matched to a member
+  matched_by text,                    -- current | former | fuzzy | manual
+  PRIMARY KEY (run_id, rank)
+);
+CREATE INDEX IF NOT EXISTS bear_rows_uid ON roster.bear_rows (uid);
 -- KvK (needs a Mighty key): the matchup, daily prep scores and prep-point rankings for both kingdoms.
 CREATE TABLE IF NOT EXISTS roster.kvk_matchups (
   season integer NOT NULL,

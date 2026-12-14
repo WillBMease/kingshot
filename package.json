@@ -9,6 +9,7 @@
     "start": "next start",
     "lint": "eslint",
     "snapshot": "node --env-file-if-exists=.env.local scripts/snapshot.ts",
+    "bear": "node --env-file-if-exists=.env.local scripts/bear.ts",
     "events": "node --env-file-if-exists=.env.local scripts/events.ts",
     "kvk": "node --env-file-if-exists=.env.local scripts/kvk.ts",
     "calendar": "node --env-file-if-exists=.env.local scripts/calendar.ts",
