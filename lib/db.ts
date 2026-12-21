@@ -247,6 +247,22 @@ CREATE TABLE IF NOT EXISTS roster.outposts (
   updated_at timestamptz,
   fetched_at timestamptz NOT NULL
 );
+-- Every change of an outpost's owner or state between two hourly reads (captures, attacks, protection
+-- ending). The first read of an outpost records nothing; history starts from there.
+CREATE TABLE IF NOT EXISTS roster.outpost_changes (
+  id bigserial PRIMARY KEY,
+  outpost_id integer NOT NULL,
+  at timestamptz NOT NULL,        -- the read that saw the change
+  prev_at timestamptz NOT NULL,   -- the read before it: the change happened in between
+  from_aid bigint,
+  from_abbr text,
+  to_aid bigint,
+  to_abbr text,
+  from_state text,
+  to_state text
+);
+CREATE INDEX IF NOT EXISTS outpost_changes_at ON roster.outpost_changes (at);
+CREATE INDEX IF NOT EXISTS outpost_changes_outpost ON roster.outpost_changes (outpost_id, at);
 CREATE TABLE IF NOT EXISTS roster.kingdom_alliances (
   snapshot_id bigint NOT NULL REFERENCES roster.snapshots(id) ON DELETE CASCADE,
   rank integer,

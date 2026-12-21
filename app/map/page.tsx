@@ -2,9 +2,11 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { getMap } from "@/lib/map";
+import { getOutpostActivity } from "@/lib/outpostHistory";
 import { ALLIANCES } from "@/lib/config";
 import { when } from "@/lib/format";
 import { KingdomMap } from "@/components/KingdomMap";
+import { OutpostControl } from "@/components/OutpostControl";
 import { PageHeader, Placeholder } from "@/components/kit";
 
 export const metadata = { title: "Map" };
@@ -22,7 +24,7 @@ export default function MapPage({ searchParams }: PageProps<"/map">) {
 
 async function MapBody({ searchParams }: { searchParams: PageProps<"/map">["searchParams"] }) {
   await connection();
-  const [data, sp] = await Promise.all([getMap(), searchParams]);
+  const [data, outposts, sp] = await Promise.all([getMap(), getOutpostActivity(), searchParams]);
   const raw = Array.isArray(sp.uid) ? sp.uid[0] : sp.uid;
   const focus = raw && /^\d+$/.test(raw) ? Number(raw) : null;
   const outAt = data.outposts[0]?.fetchedAt;
@@ -34,7 +36,9 @@ async function MapBody({ searchParams }: { searchParams: PageProps<"/map">["sear
           : <>Only [IXO] and [FLO] cities so far, from the daily profiles; everyone else appears after the first 6-hourly position pass.</>}
         {" "}Outposts {outAt ? `as of ${when(outAt)}, refreshed hourly` : "appear after the next hourly refresh"}.
       </p>
-      <KingdomMap data={data} tags={ALLIANCES.map((a) => a.tag)} focus={focus} now={data.now} />
+      <KingdomMap data={data} tags={ALLIANCES.map((a) => a.tag)} focus={focus} now={data.now}
+        ownerSince={outposts.ownerSince} historySince={outposts.since} />
+      <div className="mt-4"><OutpostControl data={outposts} /></div>
     </>
   );
 }

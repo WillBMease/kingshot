@@ -65,7 +65,10 @@ const left = (iso: string | null | undefined, now: number) => {
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 /** now: the server's clock at render, so shield and burn counts match between server and browser. */
-export function KingdomMap({ data, tags, focus, now }: { data: MapData; tags: string[]; focus: number | null; now: number }) {
+export function KingdomMap({ data, tags, focus, now, ownerSince = {}, historySince = null }: {
+  data: MapData; tags: string[]; focus: number | null; now: number;
+  ownerSince?: Record<number, string>; historySince?: string | null; // outpost captures (lib/outpostHistory.ts)
+}) {
   const [tilted, setTilted] = useState(false);
   const [layers, setLayers] = useState({ others: true, outposts: true, territory: true, zones: true });
   const [hiddenTags, setHiddenTags] = useState<string[]>([]);
@@ -424,7 +427,8 @@ export function KingdomMap({ data, tags, focus, now }: { data: MapData; tags: st
       </div>
 
       <aside className="flex flex-col gap-3">
-        {sel ? <Detail sel={sel} now={now} data={data} tagColor={tagColor} abbr={abbr} onClose={() => setSel(null)} />
+        {sel ? <Detail sel={sel} now={now} data={data} tagColor={tagColor} abbr={abbr} onClose={() => setSel(null)}
+          ownerSince={ownerSince} historySince={historySince} />
           : <div className="rounded-lg border bg-card p-3 text-sm text-muted-foreground">Click a city, an outpost or an alliance tag for details.</div>}
         <div className="rounded-lg border bg-card p-3 text-sm">
           <div className="mb-2 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">On the map</div>
@@ -488,8 +492,9 @@ const Tip = memo(function Tip({ sel, x, y, w, now, abbr }: { sel: Sel; x: number
   );
 });
 
-function Detail({ sel, now, data, tagColor, abbr, onClose }: {
+function Detail({ sel, now, data, tagColor, abbr, onClose, ownerSince, historySince }: {
   sel: Sel; now: number; data: MapData; tagColor: (t: string | null) => string; abbr: (aid: number | null) => string | null; onClose: () => void;
+  ownerSince: Record<number, string>; historySince: string | null;
 }) {
   const rows: [string, React.ReactNode][] = [];
   let head: React.ReactNode;
@@ -518,7 +523,10 @@ function Detail({ sel, now, data, tagColor, abbr, onClose }: {
   } else if (sel.kind === "outpost") {
     const o = sel.o, t = left(o.endTime, now);
     head = <div className="flex items-center gap-2"><OutpostGlyph name={o.name} className="size-5 text-muted-foreground" /><div><div className="font-semibold">{o.name}</div><div className="text-xs text-muted-foreground">Outpost #{o.id}</div></div></div>;
-    rows.push(["Owner", o.ownerAid ? allianceLink(o.ownerAid) : "none"], ["State", o.state ?? "unknown"],
+    const took = ownerSince[o.id];
+    rows.push(["Owner", o.ownerAid ? allianceLink(o.ownerAid) : "none"],
+      ...(o.ownerAid ? [["Held since", took ? when(took) : historySince ? `before ${when(historySince)}` : "not recorded yet"] as [string, string]] : []),
+      ["State", o.state ?? "unknown"],
       ...(t ? [[o.state === "protected" ? "Protected for" : "Timer", t] as [string, string]] : []),
       ["Buff", o.buff ?? "–"], ["Location", `X ${o.x}, Y ${o.y}`], ["As of", when(o.fetchedAt)]);
   } else {
