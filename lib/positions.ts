@@ -19,10 +19,13 @@ import { int, isoTime } from "./collect.ts";
 import { dayKey } from "./days.ts";
 import { apiGet, type ApiBoard } from "./mightpulse.ts";
 import { saveAvatars } from "./avatars.ts";
+import { lookupsScrambled } from "./guard.ts";
 
 const BATCH = 50;
 /** Stay under the Mighty 360-per-minute limit with room for the hourly job: 6 batches (300) a minute. */
 const PAUSE_MS = 10_500;
+/** Scrambled batches (lib/guard.ts) before giving up on the pass. */
+const MAX_SCRAMBLED = 3;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Player leaderboards (top 100 each) used to find players outside the alliances whose rosters we keep. */
@@ -172,7 +175,7 @@ export async function refreshPositions(pool: pg.Pool, { limit = Infinity } = {})
   const { uids: all, added } = await targets(pool, boards);
   const uids = all.slice(0, limit);
   if (!uids.length) return "positions: nobody to look up";
-  let onMap = 0, offMap = 0, moved = 0, failed = 0;
+  let onMap = 0, offMap = 0, moved = 0, failed = 0, scrambled = 0;
   const pending = new Set<number>();
   let wait = 0;
 
@@ -192,6 +195,11 @@ export async function refreshPositions(pool: pg.Pool, { limit = Infinity } = {})
     const found: Found[] = (data.players ?? []).filter((p) => p.ok !== false && p.player && (p.player.kid == null || int(p.player.kid) === KID))
       .map((p) => ({ uid: int(p.player!.uid ?? p.uid)!, at: isoTime(p.cached_at) ?? new Date().toISOString(), p: p.player! }))
       .filter((f) => f.uid != null);
+    if (await lookupsScrambled(pool, found.map((f) => ({ uid: f.uid, town_center_level: f.p.town_center_level })))) {
+      scrambled++; // random values, positions included: store nothing and don't count it as a check
+      for (const id of batch) pending.delete(id);
+      return;
+    }
     moved += await store(pool, found);
     const hit = new Set(found.filter((f) => int(f.p.x) != null && int(f.p.y) != null).map((f) => f.uid));
     for (const id of hit) pending.delete(id);
@@ -208,6 +216,8 @@ export async function refreshPositions(pool: pg.Pool, { limit = Infinity } = {})
   for (let i = 0; i < uids.length; i += BATCH) {
     if (i) await sleep(PAUSE_MS);
     await lookup(uids.slice(i, i + BATCH));
+    // Every player comes from the same source, so don't spend the rest of the requests on more of it.
+    if (scrambled >= MAX_SCRAMBLED) throw new Error(`stopped after ${i + BATCH} players: MightPulse is serving scrambled data (nothing from those batches was stored)`);
   }
   // Players MightPulse was still looking up: ask once more (anyone still pending is asked next pass).
   const retry = [...pending];
@@ -227,6 +237,7 @@ export async function refreshPositions(pool: pg.Pool, { limit = Infinity } = {})
   const extra = [
     `${added} newly found`, `${boards.size} on the leaderboards`, `${offMap} with no city`,
     pendingBefore && `${pendingBefore} pending, ${pending.size} still pending`, failed && `${failed} failed`,
+    scrambled && `${scrambled} batches skipped as scrambled`,
     thinned && `${thinned} old history rows thinned`,
   ].filter(Boolean).join(", ");
   return `positions: ${onMap} cities on the map from ${uids.length} players looked up, ${moved} moved (${extra})`;

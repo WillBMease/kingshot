@@ -175,7 +175,7 @@ async function run(): Promise<{ ok: boolean; message: string }> {
     `${rostersOk} alliance rosters${rostersFailed ? ` (${rostersFailed} failed)` : ""}` +
     `${!force && done.size ? `, ${done.size} already today` : ""}` +
     `${errors.length ? `, ${errors.length} FAILED (${errors.slice(0, 3).join("; ")})` : ""}; ${pairs}`;
-  return { ok: errors.length <= kids.length / 5, message };
+  return { ok: errors.length <= kids.length / 5 && rostersFailed <= rostersOk, message };
 }
 
 try {

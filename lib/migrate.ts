@@ -4,6 +4,7 @@
 // still running the previous version keeps working until it's replaced.
 import type pg from "pg";
 import { hashOf } from "./profile.ts";
+import { setAside } from "./guard.ts";
 
 const LOCK = 7_402_611; // arbitrary, shared by every migration
 
@@ -109,6 +110,72 @@ export const MIGRATIONS: Migration[] = [
         DELETE FROM roster.profile_blobs b WHERE NOT EXISTS (
           SELECT 1 FROM roster.member_profiles p
           WHERE p.heroes_hash = b.hash OR p.gov_gear_hash = b.hash OR p.troops_hash = b.hash)`);
+    },
+  },
+  {
+    // MightPulse served random power, Town Center, VIP, positions and gear for every player from about
+    // 07:00 UTC on 2026-12-21; the first good data after it is from 17:20 (nothing was collected
+    // between 12:29 and then). Take everything from that window out of the history, with full copies
+    // in roster.rejected. Joins and leaves were right, so they stay; only their power is corrected.
+    name: "2026-12-22-scrambled-data",
+    run: async (c) => {
+      const from = "2026-12-21T06:45:00Z", to = "2026-12-21T17:00:00Z";
+      const reason = "MightPulse served scrambled values, 2026-12-21";
+      const win = [from, to];
+      for (const [table, snaps] of [["ours", "roster.snapshots"], ["watch", "roster.watch_snapshots"]] as const) {
+        const { rows } = await c.query<{ id: number }>(`SELECT id FROM ${snaps} WHERE taken_at >= $1 AND taken_at < $2`, win);
+        const n = await setAside(c, table, rows.map((r) => r.id), reason);
+        console.log(`scrambled data: ${n} rosters set aside from ${snaps}`);
+      }
+      const copy = (table: string, where: string) => c.query(
+        `INSERT INTO roster.rejected (source, reason, data)
+         SELECT '${table}', $3, jsonb_agg(to_jsonb(t)) FROM ${table} t WHERE ${where} HAVING count(*) > 0`, [...win, reason]);
+      for (const [table, at] of [["roster.player_days", "seen_at"], ["roster.outside_snapshots", "taken_at"], ["roster.cities", "seen_at"]]) {
+        const where = `t.${at} >= $1 AND t.${at} < $2`;
+        await copy(table, where);
+        const { rowCount } = await c.query(`DELETE FROM ${table} t WHERE ${where}`, win);
+        console.log(`scrambled data: ${rowCount} rows set aside from ${table}`);
+      }
+
+      // City moves into, within and back out of the window: keep one only if the city really ended up
+      // somewhere else than it was before.
+      const moves = "((t.at >= $1 AND t.at < $2) OR (t.prev_at >= $1 AND t.prev_at < $2))";
+      await copy("roster.city_moves", moves);
+      const { rows: [m] } = await c.query<{ gone: number; kept: number }>(
+        `WITH gone AS (DELETE FROM roster.city_moves t WHERE ${moves} RETURNING *),
+         net AS (SELECT uid, max(at) AS at, min(prev_at) AS prev_at,
+             (array_agg(from_x ORDER BY at))[1] AS from_x, (array_agg(from_y ORDER BY at))[1] AS from_y,
+             (array_agg(to_x ORDER BY at DESC))[1] AS to_x, (array_agg(to_y ORDER BY at DESC))[1] AS to_y
+           FROM gone GROUP BY uid)
+         SELECT (SELECT count(*)::int FROM gone) AS gone,
+           (SELECT count(*)::int FROM net WHERE at >= $2 AND (from_x, from_y) IS DISTINCT FROM (to_x, to_y)) AS kept`, win);
+      await c.query(
+        `INSERT INTO roster.city_moves (uid, at, prev_at, from_x, from_y, to_x, to_y)
+         SELECT uid, at, prev_at, from_x, from_y, to_x, to_y FROM (
+           SELECT (r->>'uid')::bigint AS uid, max((r->>'at')::timestamptz) AS at, min((r->>'prev_at')::timestamptz) AS prev_at,
+             (array_agg((r->>'from_x')::int ORDER BY (r->>'at')::timestamptz))[1] AS from_x,
+             (array_agg((r->>'from_y')::int ORDER BY (r->>'at')::timestamptz))[1] AS from_y,
+             (array_agg((r->>'to_x')::int ORDER BY (r->>'at')::timestamptz DESC))[1] AS to_x,
+             (array_agg((r->>'to_y')::int ORDER BY (r->>'at')::timestamptz DESC))[1] AS to_y
+           FROM roster.rejected j, jsonb_array_elements(j.data) r
+           WHERE j.source = 'roster.city_moves' AND j.reason = $2 GROUP BY 1) net
+         WHERE at >= $1 AND (from_x, from_y) IS DISTINCT FROM (to_x, to_y)`, [to, reason]);
+      console.log(`scrambled data: ${m.gone} city moves set aside, ${m.kept} real ones put back`);
+
+      // Joins seen in the window, and leaves measured against a roster from it, carry a random power:
+      // use the player's nearest good reading instead.
+      const changes = "((t.at >= $1 AND t.at < $2 AND t.kind = 'join') OR (t.prev_at >= $1 AND t.prev_at < $2 AND t.kind = 'leave'))";
+      await copy("roster.roster_changes", changes);
+      const { rowCount } = await c.query(
+        `UPDATE roster.roster_changes t SET power = (
+           SELECT power FROM (
+             SELECT m.power, s.taken_at FROM roster.watch_members m JOIN roster.watch_snapshots s ON s.id = m.snapshot_id WHERE m.uid = t.uid
+             UNION ALL SELECT m.power, s.taken_at FROM roster.member_snapshots m JOIN roster.snapshots s ON s.id = m.snapshot_id WHERE m.uid = t.uid
+             UNION ALL SELECT d.power, d.seen_at FROM roster.player_days d WHERE d.uid = t.uid) x
+           WHERE power IS NOT NULL AND taken_at BETWEEN t.at - interval '7 days' AND t.at + interval '7 days'
+           ORDER BY abs(extract(epoch FROM taken_at - t.at)) LIMIT 1)
+         WHERE ${changes}`, win);
+      console.log(`scrambled data: power corrected on ${rowCount} joins and leaves`);
     },
   },
 ];

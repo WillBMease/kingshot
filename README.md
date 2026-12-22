@@ -162,6 +162,10 @@ Everything lives in Neon's free tier (1 GB per project), so history is stored co
   hash. A lineup is large enough for Postgres to compress, and heroes change too often for per-hero blobs
   to pay off (measured before choosing).
 - Hourly rosters are thinned to daily after 14 days, the census to weekly after 90.
+- Scrambled data is refused (`lib/guard.ts`): a roster or batch of lookups in which 10% or more of the
+  players' Town Centers went down (which can't happen in the game) isn't stored, the run fails, and the
+  dashboard says so. Refused rosters are kept 30 days in `roster.rejected`. Added after MightPulse served
+  random values for hours on 2026-12-21; that data was moved to `roster.rejected` too.
 - One-time data migrations live in `lib/migrate.ts`; `db()` runs any that haven't run yet, once, under a lock.
 
 ## Local development

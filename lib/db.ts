@@ -111,6 +111,17 @@ CREATE TABLE IF NOT EXISTS roster.roster_changes (
 );
 CREATE INDEX IF NOT EXISTS roster_changes_at ON roster.roster_changes (at);
 CREATE INDEX IF NOT EXISTS roster_changes_uid ON roster.roster_changes (uid);
+-- Data left out of the history because MightPulse served scrambled values (lib/guard.ts): rosters
+-- refused at collection (source 'collection', kept 30 days) and full copies of rows removed later.
+CREATE TABLE IF NOT EXISTS roster.rejected (
+  id bigserial PRIMARY KEY,
+  rejected_at timestamptz NOT NULL DEFAULT now(),
+  source text NOT NULL,               -- 'collection' or the table the rows came from
+  taken_at timestamptz,
+  aid bigint,
+  reason text NOT NULL,
+  data jsonb NOT NULL
+);
 -- Full profiles. Heroes and governor gear rarely change day to day, so each distinct version is
 -- stored once in profile_blobs and member_profiles points at it by hash.
 CREATE TABLE IF NOT EXISTS roster.profile_blobs (

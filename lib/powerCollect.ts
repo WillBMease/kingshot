@@ -67,6 +67,26 @@ async function done(pool: pg.Pool, tag: string, day: string): Promise<boolean> {
   return r.members > 0 && r.have >= r.members * 0.9;
 }
 
+/**
+ * True when the parts are far from the power in the newest roster for over a quarter of the members.
+ * They normally add up exactly; MightPulse has served random values before (lib/guard.ts).
+ */
+export async function partsScrambled(pool: pg.Pool, tag: string, members: StatsMember[]): Promise<boolean> {
+  const { rows } = await pool.query<{ uid: number; power: number | null }>(
+    `SELECT uid, power FROM roster.member_snapshots
+     WHERE snapshot_id = (SELECT id FROM roster.snapshots WHERE tag = $1 ORDER BY taken_at DESC LIMIT 1)`, [tag]);
+  const power = new Map(rows.map((r) => [r.uid, r.power]));
+  let shared = 0, off = 0;
+  for (const m of members) {
+    const p = power.get(int(m.uid) ?? -1);
+    const sum = PARTS.reduce((n, x) => n + (int(m.stats?.[x.api]?.value) ?? 0), 0);
+    if (!p || !sum) continue;
+    shared++;
+    if (Math.abs(sum - p) > p * 0.2) off++;
+  }
+  return off > shared / 4;
+}
+
 export async function collectPower(pool: pg.Pool, { force = false, pause = nextMinute }: { force?: boolean; pause?: () => Promise<unknown> } = {}):
 Promise<{ ok: boolean; message: string }> {
   const today = dayKey(new Date());
@@ -79,6 +99,7 @@ Promise<{ ok: boolean; message: string }> {
       called = true;
       const members = await fetchStats(a.aid, pause);
       if (!members.length) throw new Error("no members in the API response");
+      if (await partsScrambled(pool, a.tag, members)) throw new Error("the parts don't add up to the members' power (scrambled data), not stored");
       const fresh = await storeStats(pool, members, today);
       if (fresh < members.length / 2) ok = false; // the next retry tries again
       out.push(`${a.tag} ${fresh} of ${members.length} members${fresh < members.length / 2 ? " (FAILED: most not updated today)" : ""}`);

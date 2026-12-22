@@ -6,6 +6,7 @@ import { ALLIANCES } from "./config.ts";
 import { dayKey } from "./days.ts";
 import { apiGet } from "./mightpulse.ts";
 import { saveAvatars } from "./avatars.ts";
+import { lookupsScrambled } from "./guard.ts";
 
 const int = (v: unknown): number | null => {
   const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN;
@@ -67,7 +68,8 @@ export async function trackAway(pool: pg.Pool, { force = false } = {}): Promise<
     if (!found.length) continue;
     const now = new Date();
     now.setMilliseconds(0);
-    const ps = found.map((p) => p.player!);
+    const ps = found.map((p) => ({ ...p.player!, uid: p.player!.uid ?? p.uid }));
+    if (await lookupsScrambled(pool, ps)) throw new Error("MightPulse is serving scrambled data, not stored");
     await pool.query(
       `INSERT INTO roster.outside_snapshots (taken_at, uid, governor_id, nick_name, power, town_center_level, kills,
          avatar_url, kid, aid, alliance_abbr, alliance_name, alliance_rank)

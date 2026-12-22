@@ -4,6 +4,7 @@ import { KID, type TrackedAlliance } from "./config.ts";
 import type { ApiAlliance, ApiMember } from "./mightpulse.ts";
 import { compactGovGear, compactHeroes, compactRanks, compactTroops, hashOf, packRanks } from "./profile.ts";
 import { saveAvatars } from "./avatars.ts";
+import { checkRoster } from "./guard.ts";
 
 export const int = (v: unknown): number | null => {
   const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN;
@@ -57,11 +58,13 @@ export type BoardRowIn = { rank: number; aid?: number; abbr?: string; name?: str
 
 /**
  * Store one snapshot of a tracked alliance. `kind` is "full" for the daily run with hero/gear/troop
- * profiles, "roster" for the hourly basic roster (power, TC, kills, rank only).
+ * profiles, "roster" for the hourly basic roster (power, TC, kills, rank only). Throws if the data is
+ * scrambled (lib/guard.ts).
  */
 export async function store(pool: pg.Pool, t: TrackedAlliance, alliance: ApiAlliance, members: FullMember[],
   boardRows: BoardRowIn[], takenAt: string, kind: "full" | "roster"): Promise<number> {
   const info = alliance.alliance ?? {};
+  await checkRoster(pool, "ours", t.aid, takenAt, members);
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -164,12 +167,14 @@ export async function storeProfiles(client: pg.PoolClient, table: "ours" | "watc
 /**
  * Store one roster of another alliance (roster.watch_*): "hourly" and "daily" are basic rosters of our
  * kingdom's alliances, "full" adds every member's full profile (roster.watch_profiles). `kid` is the
- * alliance's kingdom (ours unless it's a KvK opponent's). Returns the number of members.
+ * alliance's kingdom (ours unless it's a KvK opponent's). Returns the number of members; throws if the
+ * data is scrambled (lib/guard.ts).
  */
 export async function storeWatched(pool: pg.Pool, aid: number, a: ApiAlliance, takenAt: string,
   kind: "hourly" | "daily" | "full" = "hourly", kid: number = KID): Promise<number> {
   const info = a.alliance ?? {};
   const members = mergeMembers(a);
+  await checkRoster(pool, "watch", aid, takenAt, members);
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
