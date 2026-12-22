@@ -38,15 +38,20 @@ async function load(kids: number[]): Promise<{ latest: Dated[]; past: Dated[]; b
 
 export type RatedKingdom = {
   kid: number; ours: boolean; age: number; openedOn: string; day: string;
-  score: number | null; was: number | null; // rating now and about two weeks ago
+  score: number | null;
+  change: number | null; // in rating over about two weeks
   by: Rating["by"];
 };
 
 function rateAll(latest: Dated[], before: Dated[], peers: PeerSet, only?: Set<number>): RatedKingdom[] {
+  // The change compares like with like: the same set of kingdoms, each date judged only against readings from
+  // that date. (Judging an old reading against today's kingdoms would mix in how kingdoms differ by opening date.)
   const old = new Map(before.map((b) => [b.kid, b]));
+  const then = peerSet(before), same = peerSet(latest.filter((r) => old.has(r.kid)));
   return latest.filter((r) => !only || only.has(r.kid)).map((r) => {
     const now = rate(peers, r), b = old.get(r.kid);
-    return { kid: r.kid, ours: r.kid === KID, age: r.age, openedOn: r.openedOn, day: r.day, score: now.score, was: b ? rate(peers, b).score : null, by: now.by };
+    const from = b ? rate(then, b).score : null, to = b ? rate(same, r).score : null;
+    return { kid: r.kid, ours: r.kid === KID, age: r.age, openedOn: r.openedOn, day: r.day, score: now.score, change: from != null && to != null ? to - from : null, by: now.by };
   });
 }
 

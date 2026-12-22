@@ -52,11 +52,11 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const kingdomsIn = (d: Record<string, unknown>): ApiKingdom[] =>
   (Object.values(d).find((v) => Array.isArray(v) && v.length && int((v[0] as ApiKingdom)?.kid) != null) as ApiKingdom[] | undefined) ?? [];
 
-/** Every kingdom in MightPulse's list, page by page. */
+/** Every kingdom in MightPulse's list, page by page (96 is the most it allows). */
 async function listKingdoms(gap: number): Promise<ApiKingdom[]> {
   const all = new Map<number, ApiKingdom>();
   for (let page = 1; page <= 250; page++) {
-    const { data } = await apiGet<Record<string, unknown>>(`/kingdoms?page=${page}&size=100`);
+    const { data } = await apiGet<Record<string, unknown>>(`/kingdoms?page=${page}&size=96`);
     const before = all.size;
     for (const k of kingdomsIn(data)) all.set(int(k.kid)!, k);
     if (all.size === before) break; // past the last page

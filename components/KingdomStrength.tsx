@@ -86,7 +86,7 @@ export function KingdomRanking({ rows }: { rows: RatedKingdom[] }) {
             <TableCell className={NUM}>{Math.floor(r.age)}d</TableCell>
             <TableCell className={NUM}>{vsTypical(r.by.top_players?.ratio)}</TableCell>
             <TableCell className={NUM}>{Math.round(r.score!)}</TableCell>
-            <TableCell className={cn(NUM, "hidden sm:table-cell")}><Delta value={r.was != null ? Math.round(r.score! - r.was) : null} format={String} /></TableCell>
+            <TableCell className={cn(NUM, "hidden sm:table-cell")}><Delta value={r.change != null ? Math.round(r.change) : null} format={String} /></TableCell>
           </TableRow>
         ))}
       </TableBody>

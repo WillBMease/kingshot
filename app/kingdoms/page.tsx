@@ -51,7 +51,7 @@ async function Age() {
   return (
     <>
       <StatGrid cols={4}>
-        <Stat label="Strength for our age" value={v ? <>{v.label}</> : "–"} foot={us.score != null ? <>{Math.round(us.score)} of 100, 50 is typical{us.was != null && <> · 2 weeks <Delta value={Math.round(us.score - us.was)} format={String} /></>}</> : "needs more kingdoms"} />
+        <Stat label="Strength for our age" value={v ? <>{v.label}</> : "–"} foot={us.score != null ? <>{Math.round(us.score)} of 100, 50 is typical{us.change != null && <> · 2 weeks <Delta value={Math.round(us.change)} format={String} /></>}</> : "needs more kingdoms"} />
         <Stat label="Top 100 players" value={vsTypical(us.by.top_players?.ratio)} foot="vs a typical kingdom our age" />
         <Stat label="Strongest at" value={best ? vsTypical(best.j.ratio) : "–"} foot={best?.label} />
         <Stat label="Weakest at" value={worst ? vsTypical(worst.j.ratio) : "–"} foot={worst?.label} />
