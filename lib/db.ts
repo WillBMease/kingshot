@@ -446,6 +446,17 @@ CREATE OR REPLACE VIEW roster.all_profiles AS
     p.shield_until, p.burn_until, NULL::jsonb, NULL::jsonb, p.board_types, p.board_ranks, p.board_values, p.board_labels,
     s.taken_at, NULL::text, s.kid, s.aid, s.abbr
   FROM roster.watch_profiles p JOIN roster.watch_snapshots s ON s.id = p.snapshot_id;
+-- What a member's power is made of, one reading per tracking day (scripts/power.ts, lib/powerParts.ts).
+-- NULL = the player has none of that part. ranks: kingdom rank per part, in the columns' order.
+CREATE TABLE IF NOT EXISTS roster.power_parts (
+  uid bigint NOT NULL,
+  day date NOT NULL,                  -- tracking day the API measured it on
+  at timestamptz NOT NULL,
+  troops bigint, buildings bigint, research bigint, heroes bigint, hero_gear bigint,
+  gov_gear bigint, charms bigint, pets bigint, masters bigint,
+  ranks integer[],
+  PRIMARY KEY (uid, day)
+);
 -- Neighbouring kingdoms (likely KvK opponents): daily kingdom stats and the top of two leaderboards.
 CREATE TABLE IF NOT EXISTS roster.kingdom_days (
   kid integer NOT NULL,

@@ -4,7 +4,7 @@ name: collect
 
 on:
   schedule:
-    # Daily roster snapshot (ours and the other top alliances, with full profiles) + event boards +
+    # Daily roster snapshot (ours and the other top alliances, with full profiles) + power breakdown + event boards +
     # neighbouring kingdoms. 22:37 UTC = 2:37 PM PST; the later runs are retries
     # that do nothing once today's snapshot exists (--if-missing).
     - cron: "37 22 * * *"
@@ -21,7 +21,7 @@ on:
       job:
         description: "What to run"
         type: choice
-        options: [hourly, snapshot, refresh, events, kvk, calendar, positions, neighbors]
+        options: [hourly, snapshot, refresh, events, kvk, calendar, positions, neighbors, power]
         default: snapshot
       if_missing:
         description: "Skip if already done (snapshot: today's tracking day has one; positions: a pass in the last 4 hours). For backup triggers"
@@ -57,6 +57,9 @@ jobs:
       - name: Roster snapshot
         if: env.JOB == 'snapshot'
         run: node scripts/snapshot.ts ${{ (github.event_name == 'schedule' || inputs.if_missing) && '--if-missing' || '' }}
+      - name: Power breakdown
+        if: always() && (env.JOB == 'snapshot' || env.JOB == 'power')
+        run: node scripts/power.ts
       - name: Event boards
         if: always() && (env.JOB == 'hourly' || env.JOB == 'snapshot' || env.JOB == 'events')
         run: node scripts/events.ts

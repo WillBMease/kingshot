@@ -24,6 +24,8 @@ import { PlayerTimeline } from "@/components/PlayerTimeline";
 import { getTimeline } from "@/lib/timeline";
 import { growthOf, kingdomRank } from "@/lib/growth";
 import { GrowthSummary } from "@/components/GrowthSummary";
+import { MemberPower } from "@/components/PowerBreakdown";
+import { getMemberPower } from "@/lib/power";
 
 
 export default function MemberPage({ params }: PageProps<"/member/[uid]">) {
@@ -38,9 +40,9 @@ async function Member({ params }: { params: PageProps<"/member/[uid]">["params"]
   const { uid } = await params;
   await connection();
   const id = Number(uid);
-  const [m, profile, activity, events] = await Promise.all([
+  const [m, profile, activity, events, power] = await Promise.all([
     getMemberHistory(id), getMemberProfile(id),
-    Number.isSafeInteger(id) ? getMemberActivity(id) : null, listEvents()]);
+    Number.isSafeInteger(id) ? getMemberActivity(id) : null, listEvents(), getMemberPower(id)]);
   if (!m) notFound();
   const [timeline, kRank] = await Promise.all([getTimeline(id, m), kingdomRank(id)]);
   const growth = growthOf(m, timeline);
@@ -130,6 +132,8 @@ async function Member({ params }: { params: PageProps<"/member/[uid]">["params"]
       </Section>
 
       <GrowthSummary g={growth} />
+
+      <MemberPower v={power} expected={!!cur} />
 
       <PlayerTimeline events={timeline} since={m.history[0]?.date ?? null} />
 

@@ -1,4 +1,6 @@
 import { fmt } from "@/lib/format";
+import { getAlliancePower } from "@/lib/power";
+import { AlliancePower } from "@/components/PowerBreakdown";
 import { getGrowthHistory, type GrowthHistory } from "@/lib/history";
 import type { Insight } from "@/lib/stats";
 import { cn } from "@/lib/utils";
@@ -13,7 +15,7 @@ import type { TabProps } from "./AllianceTabPage";
 
 /** Power, headcount and the typical member over time; week-by-week gainers; how the roster is spread. */
 export async function GrowthTab({ alliance, d }: TabProps) {
-  const g = await getGrowthHistory(alliance);
+  const [g, power] = await Promise.all([getGrowthHistory(alliance), alliance.kind === "tracked" ? getAlliancePower(alliance.tag) : null]);
   const weeks: Insight[] = g.windows.map((w) => ({
     tone: w.of && w.grew / w.of >= 0.7 ? "good" : "info",
     title: `${w.from} → ${w.to}`,
@@ -34,6 +36,8 @@ export async function GrowthTab({ alliance, d }: TabProps) {
           points={g.days.filter((s) => s.power != null).map((s) => ({ date: s.date, value: s.power!, note: `${s.count} members` }))}
         />
       </Section>
+
+      {power && <AlliancePower views={power} members={d.members} />}
 
       <Columns>
         <Section title="Members" description="Roster size at the end of each day.">

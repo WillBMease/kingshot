@@ -93,6 +93,12 @@ overdue, red when the latest attempt failed).
 | --- | --- | --- | --- |
 | Hourly: rosters + KvK + calendar | hourly at :17 (`hourly`) | `refresh.ts`, `kvk.ts`, `calendar.ts` | ~17 + 1–20 per run |
 | Full profiles + event boards | 22:37 daily, retries 01:37 and 04:37 (`--if-missing`) | `snapshot.ts`, `events.ts` | ~1 per member + 1 per new event |
+| Power breakdown | with the full profiles (`power` runs it alone) | `power.ts` | 1 per IXO/FLO member (~200 a day) |
+
+`power.ts` stores what each IXO and FLO member's power is made of (troops, buildings, research, heroes,
+hero gear, governor gear, charms, pets, masters) in `roster.power_parts`, one row per tracking day. Rows go
+under the day the API measured them, so an old copy never looks like a day without growth. It shows on
+the player page and the alliance's Growth tab.
 
 `refresh.ts` takes the kingdom board and the basic roster (power, Town Center, kills, rank, name) of
 IXO, FLO and the other top 15 alliances by power, at 1 request per alliance. Each roster is stamped
