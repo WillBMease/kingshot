@@ -4,7 +4,9 @@ import { connection } from "next/server";
 import type { Metadata } from "next";
 import { getCensusAlliances, getKingdom, type CensusAlliance, type KingdomAlliance } from "@/lib/kingdom";
 import { CENSUS_TOP, HOME, WATCH_TOP } from "@/lib/config";
+import { TrendingUp, Trophy } from "lucide-react";
 import { fmt, pct, when } from "@/lib/format";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Delta, RankMove } from "@/components/Delta";
 import { Sparkline, sharedDomain } from "@/components/Sparkline";
@@ -72,6 +74,10 @@ async function Body() {
         title={<>Kingdom #{k.kid}</>}
         sub={<>Top 30 alliances by power · as of {when(k.takenAt)} · {k.days} day{k.days === 1 ? "" : "s"} of history ·{" "}
           <Link href="#neighbours" className="text-foreground hover:underline hover:underline-offset-2">vs neighbouring kingdoms</Link></>}
+        actions={<>
+          <Button variant="outline" size="sm" asChild><Link href="/kingdom/leaderboards"><Trophy />Leaderboards</Link></Button>
+          <Button variant="outline" size="sm" asChild><Link href="/kingdoms"><TrendingUp />Strength for our age</Link></Button>
+        </>}
       />
 
       <StatGrid cols={4}>

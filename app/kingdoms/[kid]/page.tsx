@@ -17,6 +17,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { EDGE, NUM, TH } from "@/components/table-kit";
 import { ShowMore } from "@/components/ShowMore";
 import { growth7 } from "@/components/KingdomCompare";
+import { getKingdomAge, type KingdomAge } from "@/lib/kingdomAge";
+import { shortDay } from "@/lib/days";
+import { AgeChart } from "@/components/AgeChart";
+import { MeasureTable, StrengthBadge, vsTypical } from "@/components/KingdomStrength";
 
 export async function generateMetadata({ params }: PageProps<"/kingdoms/[kid]">): Promise<Metadata> {
   return { title: `Kingdom #${(await params).kid}` };
@@ -98,12 +102,42 @@ function PlayerTable({ rows }: { rows: KingdomBoardPlayer[] }) {
   );
 }
 
+function ForItsAge({ a }: { a: KingdomAge }) {
+  const kid = a.me.kid;
+  return (
+    <>
+      <Section flush title={<>Strength for its age <span className="ml-1 align-middle font-sans"><StrengthBadge score={a.me.score} plain /></span></>}
+        description={<>Each kingdom against others as old as it is ({Math.floor(a.me.age)} days for #{kid}{a.us ? `, ${Math.floor(a.us.age)} for us` : ""}). Bold measures make up the rating.</>}>
+        <MeasureTable k={a.me} name={`#${kid}`} them={a.us} themName="Us" />
+      </Section>
+      <Section title="Path by age" description="Both kingdoms against the typical one, lined up by age instead of by date.">
+        <AgeChart curves={a.curves} names={{ [KID]: `#${KID} (us)`, [kid]: `#${kid}` }} />
+      </Section>
+    </>
+  );
+}
+
 async function Body({ params }: { params: PageProps<"/kingdoms/[kid]">["params"] }) {
   const kid = Number((await params).kid);
   if (kid === KID) redirect("/kingdom");
   await connection();
-  const d = await getKingdomDetail(kid);
-  if (!d) notFound();
+  const [d, a] = await Promise.all([getKingdomDetail(kid), getKingdomAge(kid)]);
+  if (!d) {
+    // Outside the neighbours we follow closely: its strength for its age is all we have.
+    if (!a) notFound();
+    return (
+      <>
+        <PageHeader back={{ href: "/kingdoms", label: "Kingdoms by age" }} title={<>Kingdom #{kid}</>}
+          sub={<>Opened {a.me.openedOn} ({Math.floor(a.me.age)} days old) · as of {shortDay(a.me.day)}{a.season != null && a.opponent != null && <> · KvK season {a.season} vs <Link href={`/kingdoms/${a.opponent}`} className="text-foreground hover:underline">#{a.opponent}</Link></>}</>} />
+        <StatGrid cols={3}>
+          <Stat label="Top 100 players" value={fmt(a.me.by.top_players?.value)} foot={<>{vsTypical(a.me.by.top_players?.ratio)} vs typical</>} />
+          <Stat label="Top 100 alliances" value={fmt(a.me.by.top_alliances?.value)} foot={<>{vsTypical(a.me.by.top_alliances?.ratio)} vs typical</>} />
+          <Stat label="Rating" value={a.me.score != null ? Math.round(a.me.score) : "–"} foot="of 100, 50 is typical for its age" />
+        </StatGrid>
+        <ForItsAge a={a} />
+      </>
+    );
+  }
   const { me, us } = d;
   // Neutral, not green/red: a stronger kingdom isn't good or bad news on its own.
   const vs = (a: number | null, b: number | null | undefined) =>
@@ -139,6 +173,8 @@ async function Body({ params }: { params: PageProps<"/kingdoms/[kid]">["params"]
           ]}
         />
       </Section>
+
+      {a && <ForItsAge a={a} />}
 
       <Columns>
         <Section flush className="self-start" title="Top alliances" description={<>By power. The top {NEIGHBOR_ALLIANCES} have daily rosters: open one for its members.</>}>

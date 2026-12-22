@@ -495,6 +495,53 @@ CREATE TABLE IF NOT EXISTS roster.kingdom_board_rows (
   score bigint,
   PRIMARY KEY (kid, day, board, rank)
 );
+-- Our kingdom's top-100 leaderboards, one row per board per tracking day as parallel arrays (about
+-- 40 KB a day for all 26). entities: uids, or alliance ids on the two alliance boards. Rows before
+-- 2026-12-22 were rebuilt from member profiles, so a few places are missing.
+CREATE TABLE IF NOT EXISTS roster.leaderboards (
+  board text NOT NULL,                -- lib/boards.ts
+  day date NOT NULL,
+  taken_at timestamptz NOT NULL,
+  ranks integer[] NOT NULL,
+  entities bigint[] NOT NULL,
+  scores bigint[] NOT NULL,
+  PRIMARY KEY (board, day)
+);
+-- The same boards of neighbouring kingdoms, summarized.
+CREATE TABLE IF NOT EXISTS roster.kingdom_tops (
+  kid integer NOT NULL,
+  day date NOT NULL,
+  board text NOT NULL,
+  n integer NOT NULL,                 -- how many are on it (up to 100)
+  top1 bigint, top10 bigint, total bigint,
+  PRIMARY KEY (kid, day, board)
+);
+-- Every kingdom in the game (scripts/kingdoms.ts): near ours daily, the rest weekly. From top_players
+-- on, each column is the combined score of the kingdom's top 100 on that board.
+CREATE TABLE IF NOT EXISTS roster.kingdom_stats (
+  kid integer NOT NULL,
+  day date NOT NULL,
+  taken_at timestamptz NOT NULL,
+  opened_on date NOT NULL,
+  located bigint, player_count bigint, active_7d bigint, active_30d bigint, alliance_count bigint,
+  power bigint, power_rank bigint, power_gain_7d bigint, tc_pushers_7d bigint,
+  top_players bigint, top_alliances bigint, kills bigint, alliance_kills bigint, heroes bigint, troops bigint,
+  buildings bigint, research bigint, hero_gear bigint, gov_gear bigint, charms bigint, pets bigint,
+  masters bigint, mystic_trial bigint,
+  PRIMARY KEY (kid, day)
+);
+-- KvK prep scores of every pair (kid is the lower number of the two).
+CREATE TABLE IF NOT EXISTS roster.kvk_results (
+  season integer NOT NULL,
+  kid integer NOT NULL,
+  opponent integer NOT NULL,
+  score bigint,
+  opponent_score bigint,
+  days jsonb,                         -- [[day, score, opponent score], …]
+  final boolean NOT NULL DEFAULT false,
+  checked_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (season, kid)
+);
 -- Every KvK pair of a season (GET /v1/kvk/matchups), one row per kingdom: shows which neighbours are
 -- already in KvK and who they drew.
 CREATE TABLE IF NOT EXISTS roster.kvk_pairs (

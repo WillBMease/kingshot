@@ -45,6 +45,11 @@ Live site: https://kingshot-two.vercel.app (Vercel). Data: Neon Postgres. Collec
   leaves and switches, renames, rank changes, Town Center and VIP levels, city moves and hero upgrades.
 - **`/kingdom`**: the top 30 alliances with power, 1d/7d growth, share of the top 30, the gap to IXO
   and a trend line each (from the board stored with every snapshot).
+- **`/kingdom/leaderboards`**: our kingdom's top 100 on all 26 boards, with places and score gained over a
+  week, who dropped out, and how many places IXO and FLO hold on each. Member pages list the player's places.
+- **`/kingdoms`**: how strong we are for our age, where we're ahead or behind, what's typical 30–180 days
+  on, what won the last KvK prep phase, and the strongest and weakest kingdoms around our age.
+  **`/kingdoms/[kid]`** opens any kingdom in the game.
 - **`/kingdom/[aid]`**: any other alliance in the top 100, with the same Overview, Members, Growth and
   Changes tabs (plus Activity for the top 15, whose rosters are hourly; the rest are checked daily).
 - **`/map`**: a zoomable map of the kingdom's 1200 × 1200 grid: every city we can find (positions,
@@ -99,6 +104,19 @@ overdue, red when the latest attempt failed).
 hero gear, governor gear, charms, pets, masters) in `roster.power_parts`, one row per tracking day. Rows go
 under the day the API measured them, so an old copy never looks like a day without growth. It shows on
 the player page and the alliance's Growth tab.
+
+`kingdoms.ts` stores every kingdom's stats in `roster.kingdom_stats`: the ~300 within 150 numbers of ours
+daily, the rest once a week (about 650 requests a day, 2,600 the first time; a few dozen if MightPulse's
+kingdom list already carries the numbers). It stops when 2,500 daily requests are left. It also reads the
+prep scores of last KvK season's pairs once (`roster.kvk_results`). `lib/kingdomNorm.ts` turns the stats into
+ratings: each measure is compared with up to 80 kingdoms within about 25% of the same age, along a line
+fitted to their growth, and the rating is the average percentile of four top-100 totals (alliances,
+players, heroes, governor gear + charms). Total kingdom power and active players are not used, because
+MightPulse only counts players it has looked up.
+
+Leaderboards are kept in `roster.leaderboards`, one row per board per tracking day, from the map pass
+(every 6 hours) and the neighbours job. Days before 2026-12-22 were rebuilt from member profiles and
+cover 13 boards with a few places missing. Neighbours' boards are summarized in `roster.kingdom_tops`.
 
 `refresh.ts` takes the kingdom board and the basic roster (power, Town Center, kills, rank, name) of
 IXO, FLO and the other top 15 alliances by power, at 1 request per alliance. Each roster is stamped
@@ -161,7 +179,7 @@ Everything lives in Neon's free tier (1 GB per project), so history is stored co
 - **Hero lineups, gear sets and troop mixes are stored once** in `roster.profile_blobs` by a canonical
   hash. A lineup is large enough for Postgres to compress, and heroes change too often for per-hero blobs
   to pay off (measured before choosing).
-- Hourly rosters are thinned to daily after 14 days, the census to weekly after 90.
+- Hourly rosters are thinned to daily after 14 days, the census to weekly after 90, kingdom stats to weekly after 60.
 - Scrambled data is refused (`lib/guard.ts`): a roster or batch of lookups in which 10% or more of the
   players' Town Centers went down (which can't happen in the game) isn't stored, the run fails, and the
   dashboard says so. Refused rosters are kept 30 days in `roster.rejected`. Added after MightPulse served

@@ -5,6 +5,9 @@
 import type pg from "pg";
 import { hashOf } from "./profile.ts";
 import { setAside } from "./guard.ts";
+import { BOARDS } from "./boards.ts";
+import { KID } from "./config.ts";
+import { STAT_COLUMNS, STATS_FROM_JSON } from "./kingdomStats.ts";
 
 const LOCK = 7_402_611; // arbitrary, shared by every migration
 
@@ -176,6 +179,40 @@ export const MIGRATIONS: Migration[] = [
            ORDER BY abs(extract(epoch FROM taken_at - t.at)) LIMIT 1)
          WHERE ${changes}`, win);
       console.log(`scrambled data: power corrected on ${rowCount} joins and leaves`);
+    },
+  },
+  {
+    // Start the leaderboard and kingdom histories from what's already stored: 13 boards from the ranks in
+    // member profiles, the two power boards and the kingdom stats from the neighbours job.
+    name: "2026-12-22-leaderboard-history",
+    run: async (c) => {
+      const day = "((a.taken_at AT TIME ZONE 'UTC') - interval '12 hours')::date";
+      await c.query(
+        `INSERT INTO roster.leaderboards (board, day, taken_at, ranks, entities, scores)
+         SELECT board, day, max(taken_at), array_agg(rank ORDER BY rank, score DESC), array_agg(uid ORDER BY rank, score DESC), array_agg(score ORDER BY rank, score DESC)
+         FROM (SELECT DISTINCT ON (b.key, ${day}, a.uid) b.key AS board, ${day} AS day, a.uid, a.taken_at, t.rank, t.score
+               FROM roster.all_profiles a, unnest(a.board_types, a.board_ranks, a.board_values) AS t(type, rank, score)
+               JOIN unnest($1::text[], $2::int[]) AS b(key, type) ON b.type = t.type
+               WHERE (a.kid IS NULL OR a.kid = $3) AND t.rank IS NOT NULL AND t.score IS NOT NULL
+               ORDER BY b.key, ${day}, a.uid, a.taken_at DESC) x
+         WHERE rank BETWEEN 1 AND 100 GROUP BY board, day
+         ON CONFLICT (board, day) DO NOTHING`,
+        [BOARDS.map((b) => b.key), BOARDS.map((b) => b.type), KID]);
+      await c.query(
+        `INSERT INTO roster.leaderboards (board, day, taken_at, ranks, entities, scores)
+         SELECT b.board, b.day, max(k.taken_at), array_agg(b.rank ORDER BY b.rank), array_agg(b.entity ORDER BY b.rank), array_agg(b.score ORDER BY b.rank)
+         FROM roster.kingdom_board_rows b JOIN roster.kingdom_days k USING (kid, day)
+         WHERE b.kid = $1 AND b.entity IS NOT NULL AND b.score IS NOT NULL GROUP BY b.board, b.day
+         ON CONFLICT (board, day) DO UPDATE SET taken_at = excluded.taken_at, ranks = excluded.ranks, entities = excluded.entities, scores = excluded.scores`, [KID]);
+      await c.query(
+        `INSERT INTO roster.kingdom_stats (kid, day, taken_at, opened_on, ${STAT_COLUMNS.join(", ")})
+         SELECT kid, day, taken_at, opened_on, ${STATS_FROM_JSON} FROM roster.kingdom_days
+         WHERE data IS NOT NULL AND opened_on IS NOT NULL AND data->>'gov_power' IS NOT NULL
+         ON CONFLICT (kid, day) DO NOTHING`);
+      await c.query(
+        `INSERT INTO roster.kingdom_tops (kid, day, board, n, top1, top10, total)
+         SELECT kid, day, board, count(*), max(score), sum(score) FILTER (WHERE rank <= 10), sum(score)
+         FROM roster.kingdom_board_rows WHERE score IS NOT NULL GROUP BY kid, day, board ON CONFLICT DO NOTHING`);
     },
   },
 ];

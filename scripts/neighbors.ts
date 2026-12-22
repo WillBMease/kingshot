@@ -4,13 +4,17 @@
 // TC, kills, rank) of each neighbour's top NEIGHBOR_ALLIANCES alliances so their players can be browsed.
 //   node scripts/neighbors.ts            skip kingdoms already stored today
 //   node scripts/neighbors.ts --force    fetch them again
-// Cost: 3 requests per kingdom (~110 a day) + 1 for the pairs + 1 per neighbour alliance (~360 a day).
+// Every leaderboard's top scores are kept per kingdom too (roster.kingdom_tops), and ours in full.
+// Cost: 2-3 requests per kingdom (~75-110 a day) + 1 for the pairs + 1 per neighbour alliance (~360 a day).
 import { closeDb, db } from "../lib/db.ts";
 import { int, storeWatched } from "../lib/collect.ts";
 import { KID, NEIGHBOR_ALLIANCES, NEIGHBOR_RANGE } from "../lib/config.ts";
 import { dayKey } from "../lib/days.ts";
 import { writeLastRun } from "../lib/lastRun.ts";
 import { ApiError, apiGet, type ApiAlliance } from "../lib/mightpulse.ts";
+import { BOARDS as ALL_BOARDS } from "../lib/boards.ts";
+import { fetchBoards, storeLeaderboards, storeTops } from "../lib/boardStore.ts";
+import { storeKingdomStats } from "../lib/kingdomStats.ts";
 
 const force = process.argv.includes("--force");
 
@@ -18,11 +22,6 @@ type Kingdom = Record<string, unknown> & {
   kid?: number; opened_on?: string | null; player_count?: number; active_7d?: number; alliance_count?: number;
   power?: number; power_rank?: number; power_gain_7d?: number; tc_pushers_7d?: number;
 };
-type BoardRow = {
-  rank?: number; aid?: number; uid?: number; abbr?: string | null; alliance_abbr?: string | null;
-  name?: string | null; nick_name?: string | null; score?: number | string | null;
-};
-type Boards = { boards?: { key: string; rows?: BoardRow[] }[] };
 type Pairs = { season?: number; matchups?: Record<string, unknown>[]; pairs?: Record<string, unknown>[] };
 
 const BOARDS = ["alliance_power", "personal_power"] as const;
@@ -89,11 +88,8 @@ async function storeKingdom(pool: Awaited<ReturnType<typeof db>>, kid: number, d
     if (err instanceof ApiError && err.status === 404) return false; // not opened yet
     throw err;
   }
-  const boards: Record<string, BoardRow[]> = {};
-  for (const b of BOARDS) {
-    const { data: r } = await apiGet<Boards>(`/kingdoms/${kid}/ranks?board=${b}&limit=100`);
-    boards[b] = r.boards?.find((x) => x.key === b)?.rows ?? [];
-  }
+  const all = await fetchBoards(kid, kid === KID ? ALL_BOARDS.map((b) => b.key) : BOARDS);
+  const boards = { alliance_power: all.get("alliance_power") ?? [], personal_power: all.get("personal_power") ?? [] };
   const now = new Date();
   now.setMilliseconds(0);
   const client = await pool.connect();
@@ -109,6 +105,8 @@ async function storeKingdom(pool: Awaited<ReturnType<typeof db>>, kid: number, d
          tc_pushers_7d = excluded.tc_pushers_7d, data = excluded.data`,
       [kid, day, now.toISOString(), k.opened_on ?? null, int(k.player_count), int(k.active_7d), int(k.alliance_count),
         int(k.power), int(k.power_rank), int(k.power_gain_7d), int(k.tc_pushers_7d), JSON.stringify(k)]);
+    await storeKingdomStats(client, [{ ...k, kid }], now);
+    await storeTops(client, kid, day, all);
     await client.query("DELETE FROM roster.kingdom_board_rows WHERE kid = $1 AND day = $2", [kid, day]);
     for (const b of BOARDS) {
       const rows = boards[b].map((r, i) => ({ ...r, rank: int(r.rank) ?? i + 1 }));
@@ -128,7 +126,8 @@ async function storeKingdom(pool: Awaited<ReturnType<typeof db>>, kid: number, d
   } finally {
     client.release();
   }
-  if (kid !== KID) {
+  if (kid === KID) await storeLeaderboards(pool, all, now);
+  else {
     const aids = boards.alliance_power.slice(0, NEIGHBOR_ALLIANCES).map((r) => int(r.aid)).filter((a): a is number => a != null);
     const r = await storeRosters(pool, kid, aids);
     rostersOk += r.ok;

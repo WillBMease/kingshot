@@ -17,9 +17,11 @@ import type pg from "pg";
 import { HOME_WATCH, KID } from "./config.ts";
 import { int, isoTime } from "./collect.ts";
 import { dayKey } from "./days.ts";
-import { apiGet, type ApiBoard } from "./mightpulse.ts";
+import { apiGet } from "./mightpulse.ts";
 import { saveAvatars } from "./avatars.ts";
 import { lookupsScrambled } from "./guard.ts";
+import { BOARDS, isAllianceBoard } from "./boards.ts";
+import { fetchBoards, storeLeaderboards, type Boards } from "./boardStore.ts";
 
 const BATCH = 50;
 /** Stay under the Mighty 360-per-minute limit with room for the hourly job: 6 batches (300) a minute. */
@@ -27,13 +29,6 @@ const PAUSE_MS = 10_500;
 /** Scrambled batches (lib/guard.ts) before giving up on the pass. */
 const MAX_SCRAMBLED = 3;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-/** Player leaderboards (top 100 each) used to find players outside the alliances whose rosters we keep. */
-const BOARDS = [
-  "personal_power", "kills", "town_center", "hero_total", "single_hero", "troop_power", "building_power",
-  "research_power", "hero_equip", "hero_no_equip", "gov_gear", "gov_charm", "pet_power", "rebel_conquest",
-  "island_prosperity", "migrant_score", "mystic_trial", "master_power",
-];
 
 type ApiPlayer = {
   uid?: number; governor_id?: number | null; kid?: number | null; nick_name?: string | null; power?: number | null;
@@ -55,18 +50,11 @@ const retryAfter = (d: ApiPlayers): number =>
   Math.max(int(d.retry_after) ?? 0, ...(d.pending ?? []).map((x) => (x && typeof x === "object" ? int((x as { retry_after?: unknown }).retry_after) ?? 0 : 0)));
 
 /** Everyone on the kingdom's player leaderboards, with the first board each was found on. */
-async function boardPlayers(): Promise<Map<number, string>> {
+function boardPlayers(boards: Boards): Map<number, string> {
   const found = new Map<number, string>();
-  for (const board of BOARDS) {
-    try {
-      const { data } = await apiGet<ApiBoard>(`/kingdoms/${KID}/ranks?board=${board}&limit=100`);
-      for (const b of data.boards ?? []) for (const r of b.rows ?? []) {
-        const uid = int((r as { uid?: unknown }).uid);
-        if (uid != null && !found.has(uid)) found.set(uid, `board:${board}`);
-      }
-    } catch (err) {
-      console.warn(`positions: board ${board}: ${err instanceof Error ? err.message : err}`);
-    }
+  for (const { key } of BOARDS) if (!isAllianceBoard(key)) for (const r of boards.get(key) ?? []) {
+    const uid = int(r.uid);
+    if (uid != null && !found.has(uid)) found.set(uid, `board:${key}`);
   }
   return found;
 }
@@ -171,8 +159,13 @@ async function store(pool: pg.Pool, found: Found[]): Promise<number> {
 }
 
 export async function refreshPositions(pool: pg.Pool, { limit = Infinity } = {}): Promise<string> {
-  const boards = await boardPlayers();
+  const top = await fetchBoards(KID, BOARDS.map((b) => b.key)).catch((err): Boards => {
+    console.warn(`positions: leaderboards: ${err instanceof Error ? err.message : err}`);
+    return new Map(); // everyone already known still gets looked up
+  });
+  const boards = boardPlayers(top);
   const { uids: all, added } = await targets(pool, boards);
+  const kept = await storeLeaderboards(pool, top);
   const uids = all.slice(0, limit);
   if (!uids.length) return "positions: nobody to look up";
   let onMap = 0, offMap = 0, moved = 0, failed = 0, scrambled = 0;
@@ -235,7 +228,7 @@ export async function refreshPositions(pool: pg.Pool, { limit = Infinity } = {})
     `DELETE FROM roster.player_days d WHERE d.day < current_date - 90 AND EXISTS (
        SELECT 1 FROM roster.player_days n WHERE n.uid = d.uid AND date_trunc('week', n.day) = date_trunc('week', d.day) AND n.day > d.day)`);
   const extra = [
-    `${added} newly found`, `${boards.size} on the leaderboards`, `${offMap} with no city`,
+    `${added} newly found`, `${boards.size} on ${kept} leaderboards`, `${offMap} with no city`,
     pendingBefore && `${pendingBefore} pending, ${pending.size} still pending`, failed && `${failed} failed`,
     scrambled && `${scrambled} batches skipped as scrambled`,
     thinned && `${thinned} old history rows thinned`,

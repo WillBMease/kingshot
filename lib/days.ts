@@ -7,3 +7,8 @@ export function dayKey(iso: string | Date): string {
   const ms = typeof iso === "string" ? new Date(iso).getTime() : iso.getTime();
   return new Date(ms - SHIFT_MS).toISOString().slice(0, 10);
 }
+
+/** "2026-12-05" → "Dec 5": a tracking-day key, not an instant, so no time zone shift. */
+export function shortDay(day: string): string {
+  return new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+}

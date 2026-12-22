@@ -21,7 +21,7 @@ on:
       job:
         description: "What to run"
         type: choice
-        options: [hourly, snapshot, refresh, events, kvk, calendar, positions, neighbors, power]
+        options: [hourly, snapshot, refresh, events, kvk, calendar, positions, neighbors, power, kingdoms]
         default: snapshot
       if_missing:
         description: "Skip if already done (snapshot: today's tracking day has one; positions: a pass in the last 4 hours). For backup triggers"
@@ -72,6 +72,9 @@ jobs:
       - name: Neighbour kingdoms
         if: always() && (env.JOB == 'snapshot' || env.JOB == 'neighbors')
         run: node scripts/neighbors.ts
+      - name: All kingdoms
+        if: always() && (env.JOB == 'snapshot' || env.JOB == 'kingdoms')
+        run: node scripts/kingdoms.ts
       - name: Map positions
         if: env.JOB == 'positions'
         run: node scripts/positions.ts ${{ (github.event_name == 'schedule' || inputs.if_missing) && '--if-stale=4' || '' }}

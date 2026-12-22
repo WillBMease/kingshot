@@ -5,6 +5,8 @@ import { KID, NEIGHBOR_RANGE } from "@/lib/config";
 import { getNeighbors, getPairingStats, type Neighbor, type PairingStats } from "@/lib/neighbors";
 import type { ReactNode } from "react";
 import { fmt, pct } from "@/lib/format";
+import { getRatings } from "@/lib/kingdomAge";
+import { StrengthBadge } from "@/components/KingdomStrength";
 import { cn } from "@/lib/utils";
 import { Empty, Section, Stat, StatGrid } from "@/components/kit";
 import { Badge } from "@/components/ui/badge";
@@ -51,6 +53,7 @@ export async function KingdomCompare({ id }: { id?: string }) {
     return <Section id={id} title="Us vs neighbouring kingdoms" description={desc}><Empty>No neighbour data yet. It&apos;s collected with the daily snapshot.</Empty></Section>;
   }
   const max = Math.max(...rows.map((r) => r.power ?? 0));
+  const rating = new Map((await getRatings(rows.map((r) => r.kid))).map((r) => [r.kid, r.score]));
   const tiles: [string, number | null, string][] = [
     ["Kingdom power", rankBy(rows, us, (n) => n.power), fmt(us.power)],
     ["Top 10 players", rankBy(rows, us, (n) => n.top10), `${fmt(us.top10)} combined`],
@@ -76,8 +79,9 @@ export async function KingdomCompare({ id }: { id?: string }) {
                 <TableHead className={cn(TH, "hidden text-right sm:table-cell")}>Age</TableHead>
                 <TableHead className={TH}>Power</TableHead>
                 <TableHead className={cn(TH, "hidden text-right md:table-cell")} title="Their power minus ours">vs us</TableHead>
+                <TableHead className={cn(TH, "text-right")} title="Strength against kingdoms of the same age, 0-100 (50 is typical)"><Link href="/kingdoms" className="hover:text-foreground">For its age</Link></TableHead>
                 <TableHead className={cn(TH, "text-right")} title="Combined power of the kingdom's top 10 players">Top 10</TableHead>
-                <TableHead className={cn(TH, "hidden text-right md:table-cell")} title="Players active in the last 7 days">Active</TableHead>
+                <TableHead className={cn(TH, "hidden text-right lg:table-cell")} title="Players active in the last 7 days">Active</TableHead>
                 <TableHead className={cn(TH, "hidden text-right lg:table-cell")}>7d growth</TableHead>
                 <TableHead className={cn(TH, "hidden sm:table-cell")}>KvK</TableHead>
               </TableRow>
@@ -95,8 +99,9 @@ export async function KingdomCompare({ id }: { id?: string }) {
                     <TableCell className={cn(NUM, "hidden sm:table-cell")} title={r.openedOn ? `Opened ${r.openedOn}` : undefined}>{r.ageDays != null ? `${r.ageDays}d` : "–"}</TableCell>
                     <TableCell><ShareBar fraction={max ? (r.power ?? 0) / max : 0}>{fmt(r.power)}</ShareBar></TableCell>
                     <TableCell className={cn(NUM, "hidden md:table-cell")}>{r.ours || r.power == null || us.power == null ? "–" : `${r.power >= us.power ? "+" : "−"}${fmt(Math.abs(r.power - us.power))}`}</TableCell>
+                    <TableCell className="text-right"><StrengthBadge score={rating.get(r.kid)} plain={!r.ours} /></TableCell>
                     <TableCell className={NUM}>{fmt(r.top10)}</TableCell>
-                    <TableCell className={cn(NUM, "hidden md:table-cell")}>{fmt(r.active7)}</TableCell>
+                    <TableCell className={cn(NUM, "hidden lg:table-cell")}>{fmt(r.active7)}</TableCell>
                     <TableCell className={cn(NUM, "hidden lg:table-cell")}>{g != null ? `+${pct(g)}` : "–"}</TableCell>
                     <TableCell className="hidden sm:table-cell"><KvkStatus n={r} stats={stats} /></TableCell>
                   </TableRow>
