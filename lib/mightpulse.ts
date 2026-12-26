@@ -9,6 +9,11 @@ export class ApiError extends Error {
   }
 }
 
+/** A shared per-minute limit: when two jobs overlap, one can be kept waiting for several minutes. */
+const LIMIT_RETRIES = 8;
+/** A longer wait than this means the daily limit is used up, so waiting won't help. */
+const MAX_LIMIT_WAIT = 120;
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function apiGet<T = unknown>(
@@ -18,7 +23,8 @@ export async function apiGet<T = unknown>(
   const key = process.env.MIGHTPULSE_KEY?.trim();
   if (!key) throw new Error("MIGHTPULSE_KEY is not set. Add it to web/.env.local");
 
-  for (let attempt = 0; ; attempt++) {
+  let limited = 0; // 429s are counted apart from real failures
+  for (let attempt = 0; ; ) {
     let res: Response;
     try {
       res = await fetch(BASE + path, {
@@ -26,20 +32,25 @@ export async function apiGet<T = unknown>(
         signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (err) {
-      if (attempt < retries) { await sleep(5000); continue; }
+      if (attempt++ < retries) { await sleep(5000); continue; }
       throw err;
     }
     if (res.ok) {
       const remaining = res.headers.get("X-RateLimit-Remaining-Day");
       return { data: (await res.json()) as T, remainingDay: remaining ? Number(remaining) : null };
     }
-    if (res.status === 429 && attempt < retries) {
-      const wait = Number(res.headers.get("Retry-After") ?? 60);
-      console.warn(`429 rate limited, waiting ${wait}s`);
-      await sleep(wait * 1000);
-      continue;
+    if (res.status === 429 && limited < LIMIT_RETRIES) {
+      const wait = Number(res.headers.get("Retry-After") ?? 60) || 60;
+      if (wait <= MAX_LIMIT_WAIT) {
+        limited++;
+        // The jitter spreads out workers that were all told to wait the same time.
+        const ms = Math.round((wait + Math.random() * 15) * 1000);
+        console.warn(`429 rate limited (${limited}/${LIMIT_RETRIES}), waiting ${Math.round(ms / 1000)}s`);
+        await sleep(ms);
+        continue;
+      }
     }
-    if (res.status >= 500 && attempt < retries) { await sleep(5000); continue; }
+    if (res.status >= 500 && attempt++ < retries) { await sleep(5000); continue; }
     throw new ApiError(res.status, `HTTP ${res.status} on ${path}: ${(await res.text()).slice(0, 300)}`);
   }
 }

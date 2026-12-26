@@ -44,3 +44,6 @@ next-env.d.ts
 # local data: raw API responses, logs
 /data
 .neon
+
+# text reader files, copied from node_modules (scripts/copy-ocr.mjs)
+/public/ocr

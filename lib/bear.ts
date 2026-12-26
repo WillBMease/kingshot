@@ -1,6 +1,6 @@
-// Bear Trap damage rankings over time (imported from screenshots by scripts/bear.ts), with a
+// Bear Trap damage rankings over time (from screenshots: the upload page, or scripts/bear.ts), with a
 // suggested 5-wave split from each member's recent average damage.
-import { cacheLife } from "next/cache";
+import { cacheLife, cacheTag } from "next/cache";
 import { DATA_CACHE } from "./cache.ts";
 import { db } from "./db.ts";
 import { avatarsOf } from "./avatars.ts";
@@ -41,9 +41,13 @@ export type BearTrap = {
 const runLabel = (runOn: string, trap: number) =>
   `${new Date(`${runOn}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })} · T${trap}`;
 
+/** Cache tag cleared when a run is saved or deleted. */
+export const bearTag = (tag: string) => `bear:${tag}`;
+
 export async function getBearTrap(tag: string): Promise<BearTrap | null> {
   "use cache: remote";
   cacheLife(DATA_CACHE);
+  cacheTag(bearTag(tag));
   const pool = await db();
   const { rows: allRuns } = await pool.query<{ id: number; run_on: string; trap: number; total: number; players: number; unmatched: number }>(
     `SELECT r.id, to_char(r.run_on, 'YYYY-MM-DD') AS run_on, r.trap,

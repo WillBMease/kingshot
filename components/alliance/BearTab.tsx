@@ -1,15 +1,17 @@
+import Link from "next/link";
+import { ImagePlus, LogIn } from "lucide-react";
 import { getBearTrap, AVG_RUNS, WAVES, type BearPlayer } from "@/lib/bear";
 import { fmt } from "@/lib/format";
+import { isOfficer, officerSetUp } from "@/lib/officer";
 import { cn } from "@/lib/utils";
 import { Empty, Note, Section, Stat, StatGrid } from "@/components/kit";
 import { Avatar, MemberLink } from "@/components/Avatar";
 import { Delta } from "@/components/Delta";
 import { EDGE, NUM, STICKY, TH } from "@/components/table-kit";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { TabProps } from "./AllianceTabPage";
-
-const CODE = "font-mono text-[12px]";
 
 function Player({ p }: { p: BearPlayer }) {
   return (
@@ -32,15 +34,21 @@ function Player({ p }: { p: BearPlayer }) {
 const Wave = ({ n }: { n: number | null }) =>
   n == null ? <span className="text-muted-foreground">–</span> : <Badge variant={n === 1 ? "good" : "muted"}>W{n}</Badge>;
 
-/** Bear Trap damage, imported from in-game screenshots (our alliances only). */
+/** Bear Trap damage, added from in-game screenshots (our alliances only). */
 export async function BearTab({ alliance }: TabProps) {
   if (alliance.kind !== "tracked") return null;
   const b = await getBearTrap(alliance.tag);
-  const how = (
-    <>Bear Trap boards are only visible in game, so they&apos;re entered from screenshots:{" "}
-      <code className={CODE}>npm run bear -- file.csv --date YYYY-MM-DD --trap 1</code>.</>
+  const officer = await isOfficer();
+  const upload = `/${alliance.tag}/bear/upload`;
+  const add = (
+    <div className="mb-4 flex flex-wrap items-center gap-2">
+      {officer
+        ? <Button asChild className="h-10 px-4"><Link href={upload}><ImagePlus />Add a run</Link></Button>
+        : officerSetUp() && <Button asChild variant="outline" className="h-10 px-4"><Link href={`/login?next=${encodeURIComponent(upload)}`} prefetch={false}><LogIn />Officers: add a run</Link></Button>}
+      {officer && b && <Button asChild variant="ghost" className="h-10"><Link href={`${upload}?run=${b.runs[0].id}`}>Correct {b.runs[0].label}</Link></Button>}
+    </div>
   );
-  if (!b) return <><Note>{how}</Note><Empty card>No Bear Trap runs stored for [{alliance.tag}] yet.</Empty></>;
+  if (!b) return <>{add}<Empty card>No Bear Trap runs stored for [{alliance.tag}] yet. The game only shows these boards inside the alliance, so officers add them from screenshots.</Empty></>;
 
   const latest = b.runs[0];
   const prevSame = b.runs.slice(1).find((r) => r.trap === latest.trap);
@@ -49,7 +57,8 @@ export async function BearTab({ alliance }: TabProps) {
 
   return (
     <>
-      <Note>{how} Waves are a suggestion: current members split into {WAVES} equal groups by their average damage over their last {AVG_RUNS} runs.</Note>
+      {add}
+      <Note>Officers add runs from screenshots, because the game only shows these boards inside the alliance. Waves are a suggestion: current members split into {WAVES} equal groups by their average damage over their last {AVG_RUNS} runs.</Note>
 
       <StatGrid cols={4}>
         <Stat label="Latest run" value={latest.label} foot={`${b.runCount} run${b.runCount === 1 ? "" : "s"} stored`} />
@@ -61,7 +70,7 @@ export async function BearTab({ alliance }: TabProps) {
       </StatGrid>
 
       <Section title={`Damage ranking · ${latest.label}`} flush
-        description={latest.unmatched ? `${latest.unmatched} name${latest.unmatched === 1 ? "" : "s"} couldn't be matched to a member; re-import with a uid column to fix.` : undefined}>
+        description={latest.unmatched ? `${latest.unmatched} name${latest.unmatched === 1 ? "" : "s"} couldn't be matched to a member. An officer can correct ${latest.unmatched === 1 ? "it" : "them"}.` : undefined}>
         <Table className={EDGE}>
           <TableHeader>
             <TableRow className="hover:bg-transparent">

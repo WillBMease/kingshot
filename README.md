@@ -32,12 +32,15 @@ Live site: https://kingshot-two.vercel.app (Vercel). Data: Neon Postgres. Collec
     the top 100, so a blank cell means "below the board's last place", never "zero".
   - **`/bear`**: Bear Trap damage rankings over time, each run's board, who missed the latest run, and
     a suggested 5-wave split (members by average damage over their last 3 runs). The game shows these
-    boards only inside the alliance and MightPulse doesn't have them, so each run is read off in-game
-    screenshots into a CSV (`rank,name,damage[,uid]`) and loaded with
-    `npm run bear -- data/bear/<file>.csv --date YYYY-MM-DD --trap 1|2` (`--dry-run` to check name
-    matches first, `--replace` to redo a run). Names are matched to members by current name, then
-    any earlier name in the alliance, then loosely (case, accents, an "Arizona" prefix); a `uid`
-    column pins one by hand.
+    boards only inside the alliance and MightPulse doesn't have them, so officers add each run from
+    screenshots at **`/bear/upload`** (needs `OFFICER_PASSWORD`, see Settings). The screenshots are read
+    in the browser with tesseract.js (`lib/bearRead.ts`, `lib/bearOcr.ts`; its files are copied to
+    `public/ocr` by `scripts/copy-ocr.mjs` before `dev` and `build`) and never uploaded. The page joins
+    them into one ranking, works out the trap and day, flags missing ranks and doubtful names, and lets
+    an officer fix rows, correct a stored run or delete it. Names are matched to members by current name,
+    then any earlier name or confirmed reading, then loosely (case, accents, an "Arizona" prefix, a few
+    wrong letters). `npm run bear -- <file>.csv --date YYYY-MM-DD --trap 1|2` still loads a
+    `rank,name,damage[,uid]` CSV (`--dry-run` to check, `--replace` to redo a run).
 - **`/member/[uid]`**: one member's power chart and daily log across every tracked alliance (and days
   away from them, from the lookups below), arena
   defense heroes (gear as tiles colored by rarity), troops, VIP, shield, governor gear, leaderboard ranks,
@@ -205,7 +208,9 @@ snapshots; add `-- --force` to replace them).
 UI: Tailwind CSS v4 + shadcn/ui, phone-first. Tokens, building blocks and layout rules are in
 [docs/design-system.md](docs/design-system.md); add shadcn components with `npx shadcn@latest add <name>`.
 
-Settings: `SITE_PASSWORD` turns on a shared-password login page (`proxy.ts`; currently off on the live
+Settings: `OFFICER_PASSWORD` turns on officer sign-in (`lib/officer.ts`), which unlocks adding and
+correcting Bear Trap runs; unset, nobody can. Use a long one, since the site is public: 10 wrong tries
+lock a visitor out for 15 minutes, and changing it signs everyone out. `SITE_PASSWORD` turns on a shared password for viewing the whole site (`proxy.ts`; currently off on the live
 site), `DISPLAY_TZ` sets the time zone for displayed times (default `America/Los_Angeles`) and
 `ROSTER_KID` the kingdom.
 

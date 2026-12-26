@@ -18,6 +18,9 @@ export function findAlliance(tag: string): TrackedAlliance | undefined {
   return ALLIANCES.find((a) => a.tag.toLowerCase() === tag.toLowerCase());
 }
 
+/** UTC hour [IXO] opens each Bear Trap (from the alliance manifesto); used to guess which day a screenshot is from. */
+export const BEAR_HOURS: Record<1 | 2, number> = { 1: 14, 2: 20 };
+
 /** Where-are-they-now label for a member who left and isn't in any alliance. */
 export const NO_ALLIANCE = "no alliance";
 

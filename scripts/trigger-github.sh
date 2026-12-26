@@ -28,7 +28,8 @@ dispatch() { # $1 = job, then extra -f inputs; prints the new run's id
 }
 
 # (falls back to the old kvk job if the workflow on GitHub doesn't know "hourly" yet)
-if dispatch hourly > /dev/null; then echo "hourly started"
+hourly=
+if hourly=$(dispatch hourly); then echo "hourly started (run $hourly)"
 else dispatch kvk > /dev/null && echo "kvk started (hourly not available)"; fi
 
 hour=$(date -u +%H)
@@ -49,6 +50,14 @@ if (( 10#$hour >= 22 || 10#$hour < 10 )); then
       completed*) echo "snapshot run $sid ended: $result; retrying" ;;
       *) echo "snapshot run $sid still $result"; exit 0 ;;
     esac
+  fi
+  # The snapshot uses most of MightPulse's per-minute limit for several minutes, so let the hourly job
+  # (usually a minute) finish first. Give up waiting after 10 minutes.
+  if [[ -n $hourly && $hourly != "?" ]]; then
+    for _ in {1..40}; do
+      [[ $(gh run view $hourly -R $REPO --json status -q .status) == completed ]] && break
+      sleep 15
+    done
   fi
   id=$(dispatch snapshot -f if_missing=true) && echo "$day $id" > $STATE && echo "snapshot for $day started (run $id)"
 fi

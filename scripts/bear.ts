@@ -12,7 +12,8 @@ import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { closeDb, db } from "../lib/db.ts";
 import { findAlliance, HOME } from "../lib/config.ts";
-import { matchNames, type Candidate } from "../lib/bearMatch.ts";
+import { matchNames } from "../lib/bearMatch.ts";
+import { bearCandidates, latestNames, RunExists, saveBearRun } from "../lib/bearStore.ts";
 
 const args = process.argv.slice(2);
 const opt = (name: string) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : undefined; };
@@ -84,20 +85,8 @@ async function main() {
   const rows = readInput(file!);
   const pool = await db();
 
-  // Every name each uid has had in this alliance, newest first, and who is in the latest roster.
-  const { rows: names } = await pool.query<{ uid: number; nick_name: string; last_at: string; current: boolean }>(
-    `WITH latest AS (SELECT id FROM roster.snapshots WHERE tag = $1 ORDER BY taken_at DESC LIMIT 1)
-     SELECT m.uid, m.nick_name, max(s.taken_at) AS last_at,
-            bool_or(m.snapshot_id = (SELECT id FROM latest)) AS current
-     FROM roster.member_snapshots m JOIN roster.snapshots s ON s.id = m.snapshot_id
-     WHERE s.tag = $1 AND m.nick_name IS NOT NULL
-     GROUP BY m.uid, m.nick_name`, [alliance!.tag]);
-  const currentUids = new Set(names.filter((n) => n.current).map((n) => n.uid));
-  const candidates: Candidate[] = names.map((n) => ({
-    uid: Number(n.uid), name: n.nick_name, current: n.current, inAlliance: currentUids.has(Number(n.uid)), lastAt: n.last_at,
-  }));
-  const nameOf = new Map<number, string>();
-  for (const c of [...candidates].sort((a, b) => a.lastAt.localeCompare(b.lastAt))) nameOf.set(c.uid, c.name);
+  const candidates = await bearCandidates(pool, alliance!.tag);
+  const nameOf = latestNames(candidates);
 
   const matched = matchNames(rows.map((r) => r.name), candidates);
   const out = rows.map((r, i) => r.uid != null
@@ -120,28 +109,11 @@ async function main() {
 
   if (dryRun) { console.log("dry run: nothing stored"); return; }
 
-  const client = await pool.connect();
   try {
-    await client.query("BEGIN");
-    const { rows: existing } = await client.query<{ id: number }>(
-      "SELECT id FROM roster.bear_runs WHERE tag = $1 AND run_on = $2 AND trap = $3", [alliance!.tag, date, trap]);
-    if (existing.length && !replace) {
-      throw new Error(`Trap ${trap} on ${date} is already stored for [${alliance!.tag}]; pass --replace to overwrite it`);
-    }
-    if (existing.length) await client.query("DELETE FROM roster.bear_runs WHERE id = $1", [existing[0].id]);
-    const { rows: [run] } = await client.query<{ id: number }>(
-      "INSERT INTO roster.bear_runs (tag, aid, run_on, trap, source) VALUES ($1, $2, $3, $4, $5) RETURNING id",
-      [alliance!.tag, alliance!.aid, date, trap, basename(file!)]);
-    await client.query(
-      `INSERT INTO roster.bear_rows (run_id, rank, name, damage, uid, matched_by)
-       SELECT $1, * FROM unnest($2::int[], $3::text[], $4::bigint[], $5::bigint[], $6::text[])`,
-      [run.id, out.map((r) => r.rank), out.map((r) => r.name), out.map((r) => r.damage), out.map((r) => r.uid), out.map((r) => r.by)]);
-    await client.query("COMMIT");
+    await saveBearRun(pool, alliance!, { runOn: date!, trap: trap as 1 | 2, source: basename(file!), rows: out }, { replace });
   } catch (err) {
-    await client.query("ROLLBACK");
+    if (err instanceof RunExists) throw new Error(`${err.message}; pass --replace to overwrite it`);
     throw err;
-  } finally {
-    client.release();
   }
   console.log(`stored ${out.length} rows${unmatchedNote(unmatched)}`);
 }

@@ -361,6 +361,11 @@ CREATE TABLE IF NOT EXISTS roster.bear_rows (
   PRIMARY KEY (run_id, rank)
 );
 CREATE INDEX IF NOT EXISTS bear_rows_uid ON roster.bear_rows (uid);
+-- The name as the screenshot reader saw it, kept so the same reading is recognised next time.
+ALTER TABLE roster.bear_rows ADD COLUMN IF NOT EXISTS read_as text;
+-- Wrong officer passwords, to slow down guessing (lib/officer.ts). \`who\` is a keyed hash of the address.
+CREATE TABLE IF NOT EXISTS roster.login_fails (who text NOT NULL, at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS login_fails_who ON roster.login_fails (who, at);
 -- KvK (needs a Mighty key): the matchup, daily prep scores and prep-point rankings for both kingdoms.
 CREATE TABLE IF NOT EXISTS roster.kvk_matchups (
   season integer NOT NULL,
