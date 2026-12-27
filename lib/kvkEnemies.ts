@@ -12,10 +12,10 @@ import { getReadiness } from "./readiness.ts";
 export type Enemy = {
   uid: number; name: string; avatar: string | null; abbr: string | null; power: number | null; troop: string;
   heroes: { name: string; excl: number | null }[]; killsRank: number | null;
-  score: number | null;  // against both sides together
+  score: number | null;  // lib/fightScore.ts, on our scale
   above: number;         // how many of our members are stronger
 };
-/** The opponent's strongest `n` players by fighting strength, on one scale with [IXO]. */
+/** The opponent's strongest `n` players by fighting strength. */
 export async function getEnemies(kid: number, n = 25): Promise<{ rows: Enemy[]; of: number; ours: number } | null> {
   "use cache: remote";
   cacheLife(DATA_CACHE);
@@ -24,7 +24,7 @@ export async function getEnemies(kid: number, n = 25): Promise<{ rows: Enemy[]; 
   const all = theirs.flatMap((r, i) => (r?.rows ?? []).map((x) => ({ ...x, abbr: alliances[i].abbr })));
   if (!all.length) return null;
   const us = home?.rows ?? [];
-  const score = fightScorer([...us, ...all]);
+  const score = fightScorer(us);
   const ours = us.map((x) => score(x) ?? 0);
   const rows = all.map((x): Enemy => {
     const s = score(x);

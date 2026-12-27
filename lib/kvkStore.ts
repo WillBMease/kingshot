@@ -20,9 +20,10 @@ export async function getPlanMembers(tag: string): Promise<PlanMember[]> {
   const score = fightScorer(r?.rows ?? []);
   return (d?.members ?? []).map((m) => {
     const p = profile.get(m.uid);
+    const s = score(p ?? { power: m.power, troopScore: 0, avgEnh: null, avgExcl: null, govStep: null, charmAvg: null });
     return {
       uid: m.uid, name: m.name, avatar: m.avatar, power: m.power, troop: p?.troop ?? "–",
-      score: score(p ?? { power: m.power, troopScore: 0, avgEnh: null, avgExcl: null, govStep: null, charmAvg: null }),
+      score: s != null ? Math.round(s) : null,
       killsRank: p?.killsRank || null, bear: damage.get(m.uid) ?? null, heroes: p?.heroes.map((h) => h.name) ?? [],
     };
   });

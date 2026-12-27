@@ -91,8 +91,8 @@ Live site: https://kingshot-two.vercel.app (Vercel). Data: Neon Postgres. Collec
 - **`/kvk/plan`** (officers only, so the other kingdom can't read it): who leads each KvK rally, who joins
   whom, and a countdown that says when each leader opens their rally so the castle attacks land
   together. Starts from a suggestion (`lib/kvkPlan.ts`): the strongest members lead and the rest are
-  split evenly, by a 0–100 score of where they stand in the alliance on power, troops, hero gear,
-  exclusive gear, governor gear and charms (`lib/fightScore.ts`). One plan per alliance, in
+  split evenly, by a score combining power, troops, hero gear, exclusive gear, governor gear and charms
+  (`lib/fightScore.ts`: 50 = our middle member, 100 = the average of our ten strongest). One plan per alliance, in
   `roster.kvk_plans`. "Enemies to watch" is on `/kvk` too: the opponent's strongest players on the same
   score, or the likeliest opponents' strongest by power until there is one (`lib/kvkEnemies.ts`).
 

@@ -13,7 +13,7 @@ import { EDGE, NUM, TH } from "@/components/table-kit";
 /** Days old a kingdom is when it first joins KvK matchmaking (observed: season 24 took kingdoms opened by Sep 20). */
 const KVK_AGE = 70;
 
-export async function NeighborsSection() {
+export async function NeighborsSection({ opponent }: { opponent?: number | null }) {
   const [rows, stats] = await Promise.all([getNeighbors(), getPairingStats()]);
   const us = rows.find((r) => r.ours);
   return (
@@ -21,8 +21,10 @@ export async function NeighborsSection() {
       flush
       title="Neighbouring kingdoms"
       description={<>
-        KvK pairs kingdoms of about the same age, and kingdoms open in number order, so our opponent will very likely be
-        one of these. A kingdom joins KvK at about {KVK_AGE} days old.{pairingNote(stats)}
+        {opponent != null
+          ? <>KvK pairs kingdoms of about the same age. This season ours is #{opponent}.</>
+          : <>KvK pairs kingdoms of about the same age, and kingdoms open in number order, so our opponent will very likely be
+            one of these. A kingdom joins KvK at about {KVK_AGE} days old.{pairingNote(stats)}</>}
         {us?.ageDays != null && <> We&apos;re {us.ageDays} days old.</>} Kingdoms #{KID - NEIGHBOR_RANGE}–#{KID + NEIGHBOR_RANGE},
         updated daily.
       </>}

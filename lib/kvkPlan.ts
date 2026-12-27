@@ -10,7 +10,7 @@ export type Job = keyof typeof JOBS;
 
 export type PlanMember = {
   uid: number; name: string; avatar: string | null; power: number | null; troop: string;
-  score: number | null; // lib/fightScore.ts, against the alliance
+  score: number | null; // lib/fightScore.ts
   killsRank: number | null; bear: number | null;
   heroes: string[];     // arena defense lineup: the only heroes the game shows others
 };

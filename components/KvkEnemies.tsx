@@ -25,14 +25,15 @@ export async function EnemiesSection({ opponent }: { opponent: number | null }) 
     if (e) return (
       <Section flush title="Enemies to watch"
         description={<>Kingdom #{opponent}&apos;s strongest players out of {e.of} in its top alliances, by power, troops, hero gear and governor
-          gear together. &ldquo;Vs [{HOME.tag}]&rdquo; is where they&apos;d rank among our members.</>}>
+          gear together. A score of 50 is our middle member and 100 the average of our ten strongest; &ldquo;Vs [{HOME.tag}]&rdquo; is where they&apos;d rank among us.</>}>
         <ShowMore rows={e.rows.length} noun="players" wide={15}>
           <Table className={EDGE}>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
                 <TableHead className={cn(TH, STICKY)}>Player</TableHead>
                 <TableHead className={cn(TH, NUM)}>Power</TableHead>
-                <TableHead className={TH}>Troops</TableHead>
+                <TableHead className={cn(TH, NUM)}>Score</TableHead>
+                <TableHead className={cn(TH, "hidden sm:table-cell")}>Troops</TableHead>
                 <TableHead className={TH}>Vs [{HOME.tag}]</TableHead>
                 <TableHead className={cn(TH, "hidden md:table-cell")} title="Their arena defense lineup, with exclusive gear level">Heroes</TableHead>
                 <TableHead className={cn(TH, NUM, "hidden sm:table-cell")} title="Rank in their kingdom by kills">Kills #</TableHead>
@@ -43,7 +44,8 @@ export async function EnemiesSection({ opponent }: { opponent: number | null }) 
                 <TableRow key={r.uid} className="group/row border-grid hover:bg-well">
                   <TableCell className={cn(STICKY, "max-w-36 sm:max-w-56")}><MemberLink uid={r.uid} name={r.name} avatar={r.avatar} size={28} sub={r.abbr ? `[${r.abbr}]` : undefined} /></TableCell>
                   <TableCell className={NUM}>{fmt(r.power)}</TableCell>
-                  <TableCell className="font-mono text-xs font-semibold">{r.troop}</TableCell>
+                  <TableCell className={NUM}>{r.score != null ? Math.round(r.score) : "–"}</TableCell>
+                  <TableCell className="hidden font-mono text-xs font-semibold sm:table-cell">{r.troop}</TableCell>
                   <TableCell><Badge variant={r.above === 0 ? "bad" : r.above < 5 ? "warn" : "muted"}>{place(r.above, e.ours)}</Badge></TableCell>
                   <TableCell className="hidden text-xs text-muted-foreground md:table-cell">{r.heroes.map((h) => (h.excl ? `${h.name} ${h.excl}` : h.name)).join(", ") || "–"}</TableCell>
                   <TableCell className={cn(NUM, "hidden sm:table-cell")}>{r.killsRank ? `#${r.killsRank}` : "–"}</TableCell>

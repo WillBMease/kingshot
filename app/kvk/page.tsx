@@ -9,7 +9,7 @@ import { fmt, when } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Avatar, MemberLink } from "@/components/Avatar";
 import { Delta } from "@/components/Delta";
-import { Columns, PageHeader, Placeholder, Problem, Section } from "@/components/kit";
+import { Columns, Empty, PageHeader, Placeholder, Problem, Section } from "@/components/kit";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EDGE, NUM, TH } from "@/components/table-kit";
@@ -169,6 +169,9 @@ async function Body({ searchParams }: { searchParams: PageProps<"/kvk">["searchP
 
       {!k.bye && k.opponent != null && <><EnemiesSection opponent={k.opponent} /><OpponentSection kid={k.opponent} /></>}
 
+      {!players.length && !alliances.length ? (
+        <Section title="Prep points"><Empty>No prep points yet. The boards fill in hourly once the preparation days start.</Empty></Section>
+      ) : <>
       <nav aria-label="Prep phase" className="-mx-3 mb-3 flex gap-2 overflow-x-auto px-3 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
         {k.phases.map((p) => {
           const active = p.phase === phase;
@@ -202,7 +205,8 @@ async function Body({ searchParams }: { searchParams: PageProps<"/kvk">["searchP
           <RankTable rows={alliances} players={false} />
         </Section>
       </Columns>
-      <NeighborsSection />
+      </>}
+      <NeighborsSection opponent={k.bye ? null : k.opponent} />
     </>
   );
 }

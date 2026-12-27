@@ -76,7 +76,7 @@ export function KvkPlanner({ tag, members, gone, stored, suggestion }: {
       <Note>Only signed-in officers can see this page. {saved
         ? <>Last saved {when(saved.savedAt)}.</>
         : <><strong>This is a suggestion</strong>, not saved yet: the strongest members lead and everyone else is split so the rallies are even.</>}{" "}
-        The score (0–100) is where a member stands in the alliance on power, troops, hero gear, exclusive gear, governor gear and charms together.</Note>
+        The score combines power, troops, hero gear, exclusive gear, governor gear and charms: 50 is our middle member, 100 the average of our ten strongest.</Note>
       {gone.length > 0 && <Problem><strong>{gone.join(", ")} left the alliance</strong> since this was saved and {gone.length === 1 ? "is" : "are"} no longer in the plan. Fill the empty places, then save.</Problem>}
 
       <div className="mb-4 flex flex-wrap items-end gap-2">
