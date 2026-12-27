@@ -43,14 +43,21 @@ type Fighter = ReadinessRow & { aid: number; abbr: string; ours: boolean; s: num
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 const desc = (a: number, b: number) => b - a;
 
-/** Alliance power about a week ago, by alliance id. */
-async function powerBefore(aids: number[]): Promise<Map<number, number>> {
-  const window = "taken_at <= now() - interval '6 days 12 hours' AND taken_at > now() - interval '9 days'";
-  const { rows } = await (await db()).query<{ aid: string; power: string }>(
-    `(SELECT DISTINCT ON (aid) aid, power FROM roster.watch_snapshots WHERE aid = ANY($1::bigint[]) AND power IS NOT NULL AND ${window} ORDER BY aid, taken_at DESC)
-     UNION ALL
-     (SELECT DISTINCT ON (aid) aid, alliance_power FROM roster.snapshots WHERE aid = ANY($1::bigint[]) AND alliance_power IS NOT NULL AND ${window} ORDER BY aid, taken_at DESC)`, [aids]);
-  return new Map(rows.map((r) => [Number(r.aid), Number(r.power)]));
+/**
+ * Power each alliance gained in a week, by alliance id: its newest reading against the one closest to seven days
+ * earlier, scaled to exactly seven. Ours are read hourly and theirs daily, so without scaling the spans differ.
+ */
+async function weekGains(aids: number[]): Promise<Map<number, number>> {
+  const { rows } = await (await db()).query<{ aid: string; gain: string }>(
+    `WITH r AS (
+       SELECT aid, taken_at, power FROM roster.watch_snapshots WHERE aid = ANY($1::bigint[]) AND power IS NOT NULL AND taken_at > now() - interval '11 days'
+       UNION ALL
+       SELECT aid, taken_at, alliance_power FROM roster.snapshots WHERE aid = ANY($1::bigint[]) AND alliance_power IS NOT NULL AND taken_at > now() - interval '11 days'),
+     latest AS (SELECT DISTINCT ON (aid) aid, taken_at, power FROM r ORDER BY aid, taken_at DESC)
+     SELECT DISTINCT ON (l.aid) l.aid, round((l.power - r.power) * 604800 / extract(epoch FROM l.taken_at - r.taken_at)) AS gain
+     FROM latest l JOIN r ON r.aid = l.aid AND r.taken_at BETWEEN l.taken_at - interval '9 days' AND l.taken_at - interval '5 days'
+     ORDER BY l.aid, abs(extract(epoch FROM l.taken_at - r.taken_at) - 604800)`, [aids]);
+  return new Map(rows.map((r) => [Number(r.aid), Number(r.gain)]));
 }
 
 async function playerPowerBefore(kid: number, uids: number[]): Promise<Map<number, number>> {
@@ -81,17 +88,17 @@ export async function getMatchup(opponent: number): Promise<Matchup | null> {
   const score = fightScorer(home);
   const seen = new Set<number>(); // someone who moved between two rosters the same day counts once
   const all: Fighter[] = sides.flatMap((s, i) => (rosters[i] ?? []).flatMap((r) => (seen.has(r.uid) ? [] : (seen.add(r.uid), [{ ...r, aid: s.aid, abbr: s.abbr, ours: s.ours, s: score(r) ?? 0 }]))));
-  const before = await powerBefore(sides.map((s) => s.aid));
+  const gains = await weekGains(sides.map((s) => s.aid));
 
   const scoresOf = (aid: number) => all.filter((f) => f.aid === aid).map((f) => f.s).sort(desc);
   const alliances = sides.flatMap((s): AllianceSide[] => {
     const f = all.filter((x) => x.aid === s.aid);
     if (!f.length) return [];
     const powers = f.map((x) => x.power ?? 0).sort(desc), scores = scoresOf(s.aid);
-    const power = s.power ?? powers.reduce((a, b) => a + b, 0), was = before.get(s.aid);
+    const power = s.power ?? powers.reduce((a, b) => a + b, 0);
     return [{
       aid: s.aid, tag: s.tag, abbr: s.abbr, name: s.name, ours: s.ours, home: s.aid === HOME.aid,
-      power, gain7: was != null ? power - was : null, members: f.length,
+      power, gain7: gains.get(s.aid) ?? null, members: f.length,
       top20: powers.slice(0, 20).reduce((a, b) => a + b, 0), t10: f.filter((x) => x.troopScore >= 10).length,
       strong: scores.filter((x) => x >= STRONG).length, leaders: mean(scores.slice(0, LEADERS)),
       joiners: mean(scores.slice(LEADERS, LEADERS + JOINERS)), exclusive: mean(f.flatMap((x) => (x.avgExcl != null ? [x.avgExcl] : []))),
