@@ -86,15 +86,23 @@ Live site: https://kingshot-two.vercel.app (Vercel). Data: Neon Postgres. Collec
   now, what starts next and what recently ended.
 - **`/events`**: Officer Project, Armament Competition, All Out and Strongest Governor boards with each
   alliance's share. MightPulse captures each board once, shortly before the event ends.
-- **`/kvk`**: matchup, daily prep scores, and player/alliance prep-point boards for both kingdoms.
+- **`/kvk`**: the main findings about the matchup, daily prep scores with how often last season's kingdoms
+  won from the same position (`lib/kvkOdds.ts`), and player/alliance prep-point boards for both kingdoms.
+- **`/kvk/matchup`**: us against the opponent: odds of winning the prep phase (from every finished pair of the
+  last season, by how far apart they are in strength), [IXO] against each of their top alliances, every top
+  alliance on both sides, how deep each side goes, and their strongest players (`lib/kvkMatchup.ts`, cached 3
+  hours because it reads ~30 full rosters).
+- **`/kvk/prep`**: what to use on each prep day with a message to paste in chat, a calculator for what your
+  savings are worth (kept in the browser only), and what last season shows about each day. Point values
+  come from two community guides (`lib/kvkPrep.ts`), not from the game.
   Castle battle results aren't available from MightPulse.
 - **`/kvk/plan`** (officers only, so the other kingdom can't read it): who leads each KvK rally, who joins
   whom, and a countdown that says when each leader opens their rally so the castle attacks land
   together. Starts from a suggestion (`lib/kvkPlan.ts`): the strongest members lead and the rest are
   split evenly, by a score combining power, troops, hero gear, exclusive gear, governor gear and charms
   (`lib/fightScore.ts`: 50 = our middle member, 100 = the average of our ten strongest). One plan per alliance, in
-  `roster.kvk_plans`. "Enemies to watch" is on `/kvk` too: the opponent's strongest players on the same
-  score, or the likeliest opponents' strongest by power until there is one (`lib/kvkEnemies.ts`).
+  `roster.kvk_plans`. "Enemies to watch" is on `/kvk/matchup` too: the opponent's strongest players on the same
+  score, or the likeliest opponents' strongest by power until there is one (`lib/kvkEnemies.ts`, on `/kvk`).
 
 The top bar shows when the roster, event boards, calendar and KvK data were last refreshed (orange when
 overdue, red when the latest attempt failed).

@@ -3,11 +3,12 @@
 import { cacheLife } from "next/cache";
 import { KID } from "./config.ts";
 import { db } from "./db.ts";
+import type { PairResult } from "./kvkOdds.ts";
 import { METRICS, normalAt, peerSet, rate, type Metric, type PeerSet, type Rating, type Reading, type Values } from "./kingdomNorm.ts";
 
 const DAY = 86_400_000;
 /** The source changes once a day and is large, so keep results for hours rather than minutes. */
-const LONG = { stale: 300, revalidate: 3 * 3600, expire: 86_400 } as const;
+export const LONG = { stale: 300, revalidate: 3 * 3600, expire: 86_400 } as const;
 
 const COLUMNS = "top_players, top_alliances, heroes, gov_gear, charms, troops, hero_gear, research, buildings, pets, kills";
 type Row = { kid: number; day: string; taken_at: string; opened_on: string } & Record<string, number | null>;
@@ -148,6 +149,24 @@ export async function getKingdomAge(kid: number): Promise<KingdomAge | null> {
   const { rows: [pair] } = await (await db()).query<{ season: number; opponent: number | null }>(
     "SELECT season, opponent FROM roster.kvk_pairs WHERE kid = $1 ORDER BY season DESC LIMIT 1", [kid]);
   return { me, us: rated.find((r) => r.ours) ?? null, curves: curves(peers, past, [KID, kid], me.age), opponent: pair?.opponent ?? null, season: pair?.season ?? null };
+}
+
+/** Every finished pair of the last season we have results for, with both kingdoms' current strengths. */
+export async function pastPairs(): Promise<{ season: number; pairs: PairResult[]; latest: Map<number, Values> } | null> {
+  const [{ latest }, { rows }] = await Promise.all([load([]), (await db()).query<{
+    season: number; kid: number; opponent: number; score: string; opponent_score: string; days: [number, number | null, number | null][] | null;
+  }>(
+    `SELECT season, kid, opponent, score, opponent_score, days FROM roster.kvk_results
+     WHERE final AND season = (SELECT max(season) FROM roster.kvk_results WHERE final) AND score IS NOT NULL AND opponent_score IS NOT NULL`)]);
+  if (!rows.length) return null;
+  const by = new Map(latest.map((r) => [r.kid, r.v]));
+  return {
+    season: rows[0].season, latest: by,
+    pairs: rows.flatMap((r) => {
+      const a = by.get(r.kid), b = by.get(r.opponent);
+      return a && b ? [{ kidA: r.kid, kidB: r.opponent, a, b, scoreA: Number(r.score), scoreB: Number(r.opponent_score), days: (r.days ?? []).map(([d, x, y]): [number, number, number] => [Number(d), Number(x ?? 0), Number(y ?? 0)]).sort((x, y) => x[0] - y[0]) }] : [];
+    }),
+  };
 }
 
 /** For every finished pair: did the kingdom that's ahead on each measure win the prep phase? */

@@ -1,40 +1,12 @@
-// Players of the other kingdom to watch in KvK. Once we have an opponent, its top alliances' full daily
-// rosters say who can lead strong rallies; before that, the strongest players of our likely opponents.
+// Before we have a KvK opponent: the strongest players of the kingdoms we'll most likely be paired with.
+// Once there is one, lib/kvkMatchup.ts ranks its actual players.
 import { cacheLife } from "next/cache";
 import { DATA_CACHE } from "./cache.ts";
 import { HOME, KID } from "./config.ts";
 import { db } from "./db.ts";
-import { fightScorer } from "./fightScore.ts";
 import { avatarSrc } from "./format.ts";
-import { getNeighbors, getOpponentAlliances, getPairingStats } from "./neighbors.ts";
+import { getNeighbors, getPairingStats } from "./neighbors.ts";
 import { getReadiness } from "./readiness.ts";
-
-export type Enemy = {
-  uid: number; name: string; avatar: string | null; abbr: string | null; power: number | null; troop: string;
-  heroes: { name: string; excl: number | null }[]; killsRank: number | null;
-  score: number | null;  // lib/fightScore.ts, on our scale
-  above: number;         // how many of our members are stronger
-};
-/** The opponent's strongest `n` players by fighting strength. */
-export async function getEnemies(kid: number, n = 25): Promise<{ rows: Enemy[]; of: number; ours: number } | null> {
-  "use cache: remote";
-  cacheLife(DATA_CACHE);
-  const alliances = await getOpponentAlliances(kid);
-  const [home, ...theirs] = await Promise.all([getReadiness(HOME.tag), ...alliances.map((a) => getReadiness({ aid: a.aid }))]);
-  const all = theirs.flatMap((r, i) => (r?.rows ?? []).map((x) => ({ ...x, abbr: alliances[i].abbr })));
-  if (!all.length) return null;
-  const us = home?.rows ?? [];
-  const score = fightScorer(us);
-  const ours = us.map((x) => score(x) ?? 0);
-  const rows = all.map((x): Enemy => {
-    const s = score(x);
-    return {
-      uid: x.uid, name: x.name, avatar: x.avatar, abbr: x.abbr, power: x.power, troop: x.troop, killsRank: x.killsRank || null,
-      heroes: x.heroes.map((h) => ({ name: h.name, excl: h.excl })), score: s, above: ours.filter((o) => o > (s ?? 0)).length,
-    };
-  }).sort((a, b) => (b.score ?? 0) - (a.score ?? 0) || (b.power ?? 0) - (a.power ?? 0));
-  return { rows: rows.slice(0, n), of: all.length, ours: us.length };
-}
 
 export type LikelyEnemy = { uid: number | null; name: string; avatar: string | null; kid: number; abbr: string | null; power: number; kills: number | null; known: boolean };
 export type LikelyKingdom = { kid: number; best: number; aboveBest: number; aboveFifth: number };

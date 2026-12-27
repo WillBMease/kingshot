@@ -1,10 +1,9 @@
-// KvK page sections: the kingdoms around ours (likely opponents) and the opponent's alliances we hold
-// full rosters for.
+// The kingdoms around ours on the KvK page (likely opponents until we have one).
 import Link from "next/link";
-import { KID, NEIGHBOR_RANGE, OPPONENT_TOP } from "@/lib/config";
-import { getNeighbors, getOpponentAlliances, getPairingStats } from "@/lib/neighbors";
+import { KID, NEIGHBOR_RANGE } from "@/lib/config";
+import { getNeighbors, getPairingStats } from "@/lib/neighbors";
 import { KvkStatus, pairingNote } from "@/components/KingdomCompare";
-import { fmt, when } from "@/lib/format";
+import { fmt } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Empty, Section } from "@/components/kit";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -69,49 +68,6 @@ export async function NeighborsSection({ opponent }: { opponent?: number | null 
                 <TableCell>
                   <KvkStatus n={r} stats={stats} />
                 </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      )}
-    </Section>
-  );
-}
-
-export async function OpponentSection({ kid }: { kid: number }) {
-  const rows = await getOpponentAlliances(kid);
-  return (
-    <Section
-      flush
-      title={<>Kingdom #{kid}&apos;s top alliances</>}
-      description={<>
-        Full daily rosters of the opponent&apos;s top {OPPONENT_TOP} alliances, with heroes, governor gear and charms
-        (estimated where hidden). Open an alliance for its members and Readiness tab.
-      </>}
-    >
-      {!rows.length ? <div className="px-4"><Empty>No opponent rosters yet. They&apos;re taken on the first KvK check of each day.</Empty></div> : (
-        <Table className={EDGE}>
-          <TableHeader>
-            <TableRow className="hover:bg-transparent">
-              <TableHead className={cn(TH, "w-10 text-right")}>#</TableHead>
-              <TableHead className={TH}>Alliance</TableHead>
-              <TableHead className={cn(TH, "text-right")}>Power</TableHead>
-              <TableHead className={cn(TH, "text-right")}>Profiles</TableHead>
-              <TableHead className={cn(TH, "hidden text-right sm:table-cell")}>Captured</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((r, i) => (
-              <TableRow key={r.aid} className="border-grid">
-                <TableCell className={NUM}>{r.rank ?? i + 1}</TableCell>
-                <TableCell className="max-w-[14rem] sm:max-w-none">
-                  <Link href={`/kingdom/${r.aid}/readiness`} className="block truncate hover:underline hover:underline-offset-2">
-                    <span className="font-mono text-xs font-semibold">[{r.abbr ?? "?"}]</span> {r.name}
-                  </Link>
-                </TableCell>
-                <TableCell className={NUM}>{fmt(r.power)}</TableCell>
-                <TableCell className={NUM}>{r.profiled}/{r.members ?? "?"}</TableCell>
-                <TableCell className={cn(NUM, "hidden sm:table-cell")}>{when(r.takenAt)}</TableCell>
               </TableRow>
             ))}
           </TableBody>

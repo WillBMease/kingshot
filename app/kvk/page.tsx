@@ -14,8 +14,15 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EDGE, NUM, TH } from "@/components/table-kit";
 import { ShowMore } from "@/components/ShowMore";
-import { NeighborsSection, OpponentSection } from "@/components/KvkNeighbors";
+import { NeighborsSection } from "@/components/KvkNeighbors";
 import { EnemiesSection } from "@/components/KvkEnemies";
+import { Insights } from "@/components/Insights";
+import { LiveNote } from "@/components/KvkPrep";
+import { KvkTabs } from "@/components/KvkTabs";
+import { getKingdomAge } from "@/lib/kingdomAge";
+import { matchupInsights } from "@/lib/kvkInsights";
+import { getMatchup } from "@/lib/kvkMatchup";
+import { getLive, getOutlook } from "@/lib/kvkOutlook";
 import { Button } from "@/components/ui/button";
 import { isOfficer, officerSetUp } from "@/lib/officer";
 
@@ -85,6 +92,22 @@ async function PlanButton() {
     : <Button asChild variant="outline" className="h-10 px-4"><Link href={`/login?next=${encodeURIComponent("/kvk/plan")}`} prefetch={false}>Officers: KvK plan</Link></Button>;
 }
 
+/** Where we stand and the main findings, with the full comparison one tab away. */
+async function Summary({ opponent }: { opponent: number }) {
+  const [m, outlook, age, live] = await Promise.all([getMatchup(opponent), getOutlook(opponent), getKingdomAge(opponent), getLive()]);
+  const items = matchupInsights(opponent, m, live ? null : outlook, age); // real scores replace the odds from strength
+  return (
+    <>
+      {live && <LiveNote live={live} opponent={opponent} />}
+      {items.length > 0 && (
+        <Section title={<>Us against #{opponent}</>} action={<Link href="/kvk/matchup" className="text-[13px] text-muted-foreground hover:text-foreground">Full comparison</Link>}>
+          <Insights items={items.map((i) => ({ ...i, members: undefined }))} />
+        </Section>
+      )}
+    </>
+  );
+}
+
 async function Body({ searchParams }: { searchParams: PageProps<"/kvk">["searchParams"] }) {
   await connection();
   const [k, lastRun, sp] = await Promise.all([getKvk(), readLastRun("kvk"), searchParams]);
@@ -93,6 +116,7 @@ async function Body({ searchParams }: { searchParams: PageProps<"/kvk">["searchP
     return (
       <>
         <PageHeader title="KvK" actions={<PlanButton />} />
+        <KvkTabs current="/kvk" />
         {lastRun && !lastRun.ok && <Problem><strong>Last KvK check failed:</strong> {lastRun.message}</Problem>}
         <Section title={<>Kingdom #{KID} isn&apos;t in a KvK yet</>}>
           <p>
@@ -121,6 +145,7 @@ async function Body({ searchParams }: { searchParams: PageProps<"/kvk">["searchP
         sub={<>{k.bye ? "Bye this season" : `vs kingdom #${k.opponent ?? "?"}`} · stage {k.stage ?? "–"} · updated {when(k.updatedAt)}</>}
         actions={<PlanButton />}
       />
+      <KvkTabs current="/kvk" />
       {lastRun && !lastRun.ok && <Problem><strong>Last KvK check failed:</strong> {lastRun.message}</Problem>}
 
       {!k.bye && (
@@ -167,7 +192,7 @@ async function Body({ searchParams }: { searchParams: PageProps<"/kvk">["searchP
         </Section>
       )}
 
-      {!k.bye && k.opponent != null && <><EnemiesSection opponent={k.opponent} /><OpponentSection kid={k.opponent} /></>}
+      {!k.bye && k.opponent != null && <Suspense fallback={<Placeholder className="h-64" />}><Summary opponent={k.opponent} /></Suspense>}
 
       {!players.length && !alliances.length ? (
         <Section title="Prep points"><Empty>No prep points yet. The boards fill in hourly once the preparation days start.</Empty></Section>
