@@ -5,10 +5,12 @@ import { getCalendar } from "@/lib/calendar";
 import { getKvk } from "@/lib/events";
 import { oddsText, percent } from "@/lib/kvkInsights";
 import { getLive, getOutlook } from "@/lib/kvkOutlook";
+import { getFighters } from "@/lib/kvkFighters";
+import { goals } from "@/lib/kvkGoals";
 import { prepDates, prepDayAt } from "@/lib/kvkPrep";
 import { fmt } from "@/lib/format";
 import { PageHeader, Placeholder, Section, Stat, StatGrid } from "@/components/kit";
-import { DaysSection, LessonsSection, LiveNote, PointsTable, startsAt } from "@/components/KvkPrep";
+import { DaysSection, GoalsSection, LessonsSection, LiveNote, PointsTable, startsAt, TodaySection } from "@/components/KvkPrep";
 import { KvkTabs } from "@/components/KvkTabs";
 import { PrepCalculator } from "@/components/PrepCalculator";
 
@@ -26,9 +28,14 @@ async function Body() {
   await connection();
   const [k, { events, now }] = await Promise.all([getKvk(), getCalendar()]);
   const vs = k && !k.bye ? k.opponent : null;
-  const [outlook, live] = await Promise.all([getOutlook(vs), getLive()]);
+  const [outlook, live, fighters] = await Promise.all([getOutlook(vs), getLive(), vs != null ? getFighters(vs) : null]);
   const dates = prepDates(k?.days.find((d) => d.day === 1)?.beginAt, events), day = dates ? prepDayAt(dates, now) : null;
-  const odds = outlook?.odds;
+  const odds = outlook?.odds, winning = outlook?.winning, shares = outlook?.facts?.days.map((d) => d.share);
+  const ours = (fighters?.sides ?? []).filter((s) => s.ours).map((s) => {
+    const m = fighters!.list.filter((f) => f.aid === s.aid);
+    return { ...s, power: s.power ?? m.reduce((a, f) => a + f.power, 0), members: m.length };
+  }).filter((s) => s.members >= 20).sort((a, b) => b.power - a.power).slice(0, 10);
+  const plan = winning && shares && outlook?.power ? goals(winning.won, outlook.power, shares, ours) : null;
   return (
     <>
       <PageHeader title="KvK prep guide" sub={vs != null ? <>Season {k!.season} vs kingdom #{vs} · five days of points decide who attacks</> : <>Five days of points decide who attacks</>} />
@@ -41,8 +48,10 @@ async function Body() {
         <Stat label="Typical total" value={outlook?.typical ? fmt(outlook.typical.total) : "–"} foot="New kingdoms last season" />
       </StatGrid>
       {live && vs != null && <LiveNote live={live} opponent={vs} />}
+      {dates && <TodaySection dates={dates} events={events} now={now} />}
       <DaysSection dates={dates} outlook={outlook} now={now} />
-      <Section title="What are your savings worth?" description="Points for what you've saved, with each thing used on its best day."><PrepCalculator /></Section>
+      <Section title="What are your savings worth?" description="Enter what you've saved. The plan spreads it over the days it counts so it opens as many daily chests as possible."><PrepCalculator /></Section>
+      {plan && winning && <GoalsSection goals={plan} winning={winning} day={day ?? 0} />}
       {outlook && <LessonsSection o={outlook} />}
       <PointsTable />
       <Section title="Getting more out of it">

@@ -1,15 +1,14 @@
-// Both kingdoms' fighters side by side: every player of the top alliances on each side, scored on one scale
-// (lib/fightScore.ts), so alliances, depth and rally line-ups can be compared.
+// Both kingdoms' fighters side by side: every player of the top alliances on each side (lib/kvkFighters.ts),
+// scored on one scale, so alliances, depth and rally line-ups can be compared.
 import { cacheLife } from "next/cache";
-import { ALLIANCES, HOME, KID, TRACKED_AIDS } from "./config.ts";
+import { HOME } from "./config.ts";
 import { db } from "./db.ts";
-import { fightScorer } from "./fightScore.ts";
 import { LONG } from "./kingdomAge.ts";
-import { getOpponentAlliances } from "./neighbors.ts";
-import { getReadiness, type ReadinessRow } from "./readiness.ts";
+import { getFighters, type KvkFighter } from "./kvkFighters.ts";
+import { ahead, JOINERS, LEADERS, lineup, mean } from "./kvkTeams.ts";
 
-/** What a rally line-up is judged on, matching the default KvK plan: 4 leaders, then 60 joiners. */
-export const LEADERS = 4, JOINERS = 60;
+export { JOINERS, LEADERS };
+
 /** A score from which a player is a serious fighter (100 is the average of [IXO]'s ten strongest). */
 export const STRONG = 75;
 
@@ -19,6 +18,7 @@ export type Enemy = {
   score: number | null;  // on our scale
   above: number;         // how many of our members are stronger
   gain7: number | null;  // power gained over about a week
+  tc: number | null; killsWeek: number | null; quiet: boolean | null;
 };
 export type AllianceSide = {
   aid: number; tag: string | null; abbr: string; name: string | null; ours: boolean; home: boolean;
@@ -28,19 +28,28 @@ export type AllianceSide = {
   strong: number;           // members scoring at least STRONG
   leaders: number; joiners: number; // average score of the best LEADERS, and of the next JOINERS
   exclusive: number;        // average exclusive gear level
+  known: number; active: number;    // members with three days of readings, and how many of them grew or fought in that time
+  fought: number;           // members with FOUGHT kills or more in the last week
+  tc: number | null;        // the middle member's Town Center level
 };
+/** Kills in a week that show someone really fought. */
+export const FOUGHT = 100_000;
 export type Duel = { aid: number; abbr: string; leaders: number; joiners: number; ahead: number; of: number };
 export type Depth = { n: number; us: number; them: number };
+export type Killer = { uid: number; name: string; avatar: string | null; abbr: string; ours: boolean; kills: number; week: number; power: number };
+export type Grid = { ours: string[]; theirs: string[]; cells: { ahead: number; of: number }[][] };
 export type Matchup = {
   alliances: AllianceSide[];          // both sides, strongest first
   duels: { home: AllianceSide; rows: Duel[] } | null; // [IXO] against each of their strongest alliances, place by place
   best: Depth[];                      // of the n highest scores in both kingdoms, how many each side has
   power: Depth[];                     // combined power of each side's n strongest
+  grid: Grid;                         // each of our top alliances against each of theirs
+  killers: { ours: Killer[]; theirs: Killer[] }; // most kills over the last week
+  week: { us: number; them: number }; // kills by each side over the last week
+  topKills: { us: number; them: number; most: Killer | null }; // all-time kills of each side's 100 best, and who holds the most
   enemies: Enemy[]; players: { us: number; them: number }; ours: number;
 };
 
-type Fighter = ReadinessRow & { aid: number; abbr: string; ours: boolean; s: number };
-const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 const desc = (a: number, b: number) => b - a;
 
 /**
@@ -60,70 +69,51 @@ async function weekGains(aids: number[]): Promise<Map<number, number>> {
   return new Map(rows.map((r) => [Number(r.aid), Number(r.gain)]));
 }
 
-async function playerPowerBefore(kid: number, uids: number[]): Promise<Map<number, number>> {
-  const { rows } = await (await db()).query<{ uid: string; power: string }>(
-    `SELECT DISTINCT ON (m.uid) m.uid, m.power FROM roster.watch_members m JOIN roster.watch_snapshots s ON s.id = m.snapshot_id
-     WHERE m.uid = ANY($1::bigint[]) AND s.kid = $2 AND m.power IS NOT NULL
-       AND s.taken_at <= now() - interval '6 days 12 hours' AND s.taken_at > now() - interval '9 days'
-     ORDER BY m.uid, s.taken_at DESC`, [uids, kid]);
-  return new Map(rows.map((r) => [Number(r.uid), Number(r.power)]));
-}
+const killer = (f: KvkFighter): Killer => ({ uid: f.uid, name: f.name, avatar: f.avatar, abbr: f.abbr, ours: f.ours, kills: f.kills ?? 0, week: f.killsWeek ?? 0, power: f.power });
 
 export async function getMatchup(opponent: number): Promise<Matchup | null> {
   "use cache: remote";
-  cacheLife(LONG); // full rosters are taken once a day, and reading ~30 of them is heavy
-  const [theirs, others] = await Promise.all([getOpponentAlliances(opponent), getOpponentAlliances(KID)]);
-  if (!theirs.length) return null;
-  const sides = [
-    ...ALLIANCES.map((a) => ({ aid: a.aid, tag: a.tag as string | null, abbr: a.tag, name: null as string | null, power: null as number | null, ours: true })),
-    ...others.filter((a) => !TRACKED_AIDS.has(a.aid)).map((a) => ({ aid: a.aid, tag: null, abbr: a.abbr ?? "?", name: a.name, power: a.power, ours: true })),
-    ...theirs.map((a) => ({ aid: a.aid, tag: null, abbr: a.abbr ?? "?", name: a.name, power: a.power, ours: false })),
-  ];
-  // A few at a time: the database pool is small.
-  const rosters: (ReadinessRow[] | null)[] = [];
-  for (let i = 0; i < sides.length; i += 4)
-    rosters.push(...await Promise.all(sides.slice(i, i + 4).map(async (s) => (await getReadiness(s.tag ?? { aid: s.aid }))?.rows ?? null)));
-  const home = rosters[0] ?? [];
-  if (!home.length) return null;
-  const score = fightScorer(home);
-  const seen = new Set<number>(); // someone who moved between two rosters the same day counts once
-  const all: Fighter[] = sides.flatMap((s, i) => (rosters[i] ?? []).flatMap((r) => (seen.has(r.uid) ? [] : (seen.add(r.uid), [{ ...r, aid: s.aid, abbr: s.abbr, ours: s.ours, s: score(r) ?? 0 }]))));
-  const gains = await weekGains(sides.map((s) => s.aid));
-
-  const scoresOf = (aid: number) => all.filter((f) => f.aid === aid).map((f) => f.s).sort(desc);
+  cacheLife(LONG);
+  const f = await getFighters(opponent);
+  if (!f) return null;
+  const { sides, list: all } = f, gains = await weekGains(sides.map((s) => s.aid));
   const alliances = sides.flatMap((s): AllianceSide[] => {
-    const f = all.filter((x) => x.aid === s.aid);
-    if (!f.length) return [];
-    const powers = f.map((x) => x.power ?? 0).sort(desc), scores = scoresOf(s.aid);
-    const power = s.power ?? powers.reduce((a, b) => a + b, 0);
+    const m = all.filter((x) => x.aid === s.aid);
+    if (!m.length) return [];
+    const powers = m.map((x) => x.power).sort(desc), known = m.filter((x) => x.quiet != null), tcs = m.flatMap((x) => x.tc ?? []).sort(desc);
     return [{
       aid: s.aid, tag: s.tag, abbr: s.abbr, name: s.name, ours: s.ours, home: s.aid === HOME.aid,
-      power, gain7: gains.get(s.aid) ?? null, members: f.length,
-      top20: powers.slice(0, 20).reduce((a, b) => a + b, 0), t10: f.filter((x) => x.troopScore >= 10).length,
-      strong: scores.filter((x) => x >= STRONG).length, leaders: mean(scores.slice(0, LEADERS)),
-      joiners: mean(scores.slice(LEADERS, LEADERS + JOINERS)), exclusive: mean(f.flatMap((x) => (x.avgExcl != null ? [x.avgExcl] : []))),
+      power: s.power ?? powers.reduce((a, b) => a + b, 0), gain7: gains.get(s.aid) ?? null, members: m.length,
+      top20: powers.slice(0, 20).reduce((a, b) => a + b, 0), t10: m.filter((x) => x.troopScore >= 10).length,
+      strong: m.filter((x) => x.score >= STRONG).length, ...lineup(m), exclusive: mean(m.flatMap((x) => x.excl ?? [])),
+      known: known.length, active: known.filter((x) => !x.quiet).length, fought: m.filter((x) => (x.killsWeek ?? 0) >= FOUGHT).length,
+      tc: tcs[Math.floor(tcs.length / 2)] ?? null,
     }];
   }).sort((a, b) => b.power - a.power);
+  const of = (aid: number) => all.filter((x) => x.aid === aid);
 
-  const mine = scoresOf(HOME.aid), homeSide = alliances.find((a) => a.home);
-  const rows = alliances.filter((a) => !a.ours).slice(0, 6).map((a): Duel => {
-    const s = scoresOf(a.aid), of = Math.min(LEADERS + JOINERS, mine.length, s.length);
-    return { aid: a.aid, abbr: a.abbr, leaders: a.leaders, joiners: a.joiners, of, ahead: mine.slice(0, of).filter((x, i) => x > s[i]).length };
-  });
+  const homeSide = alliances.find((a) => a.home), mine = of(HOME.aid);
+  const top6 = (ours: boolean) => alliances.filter((a) => a.ours === ours).slice(0, 6);
+  const rows = top6(false).map((a): Duel => ({ aid: a.aid, abbr: a.abbr, leaders: a.leaders, joiners: a.joiners, ...ahead(mine, of(a.aid)) }));
 
-  const ranked = [...all].sort((a, b) => b.s - a.s);
-  const count = (list: Fighter[], ours: boolean) => list.filter((f) => f.ours === ours).length;
-  const power = (ours: boolean, n: number) => all.filter((f) => f.ours === ours).map((f) => f.power ?? 0).sort(desc).slice(0, n).reduce((a, b) => a + b, 0);
-  const top = ranked.filter((f) => !f.ours).slice(0, 25);
-  const was = await playerPowerBefore(opponent, top.map((f) => f.uid));
+  const count = (list: KvkFighter[], ours: boolean) => list.filter((x) => x.ours === ours).length;
+  const sideOf = (ours: boolean) => all.filter((x) => x.ours === ours);
+  const power = (ours: boolean, n: number) => sideOf(ours).map((x) => x.power).sort(desc).slice(0, n).reduce((a, b) => a + b, 0);
+  const byKills = (ours: boolean) => sideOf(ours).sort((a, b) => (b.kills ?? 0) - (a.kills ?? 0)).slice(0, 100);
+  const byWeek = (ours: boolean) => sideOf(ours).filter((x) => (x.killsWeek ?? 0) >= FOUGHT).sort((a, b) => b.killsWeek! - a.killsWeek!).slice(0, 15).map(killer);
+  const sum = (xs: (number | null)[]) => xs.reduce<number>((a, b) => a + (b ?? 0), 0);
+  const [most] = [...byKills(true).slice(0, 1), ...byKills(false).slice(0, 1)].sort((a, b) => (b.kills ?? 0) - (a.kills ?? 0));
   return {
     alliances, duels: homeSide && rows.length ? { home: homeSide, rows } : null,
-    best: [10, 25, 50, 100, 200].map((n) => ({ n, us: count(ranked.slice(0, n), true), them: count(ranked.slice(0, n), false) })),
+    grid: { ours: top6(true).map((a) => a.abbr), theirs: top6(false).map((a) => a.abbr), cells: top6(true).map((a) => top6(false).map((b) => ahead(of(a.aid), of(b.aid)))) },
+    killers: { ours: byWeek(true), theirs: byWeek(false) },
+    week: { us: sum(sideOf(true).map((x) => x.killsWeek)), them: sum(sideOf(false).map((x) => x.killsWeek)) },
+    topKills: { us: sum(byKills(true).map((x) => x.kills)), them: sum(byKills(false).map((x) => x.kills)), most: most?.kills ? killer(most) : null },
+    best: [10, 25, 50, 100, 200].map((n) => ({ n, us: count(all.slice(0, n), true), them: count(all.slice(0, n), false) })),
     power: [10, 25, 50, 100, 300, 1000].filter((n) => n <= Math.min(count(all, true), count(all, false))).map((n) => ({ n, us: power(true, n), them: power(false, n) })),
-    enemies: top.map((f) => ({
-      uid: f.uid, name: f.name, avatar: f.avatar, abbr: f.abbr, power: f.power, troop: f.troop, killsRank: f.killsRank || null,
-      heroes: f.heroes.map((h) => ({ name: h.name, excl: h.excl })), score: f.s, above: mine.filter((o) => o > f.s).length,
-      gain7: f.power != null && was.has(f.uid) ? f.power - was.get(f.uid)! : null,
+    enemies: sideOf(false).slice(0, 25).map((x) => ({
+      uid: x.uid, name: x.name, avatar: x.avatar, abbr: x.abbr, power: x.power, troop: x.troop, killsRank: x.killsRank, heroes: x.heroes,
+      score: x.score, above: mine.filter((o) => o.score > x.score).length, gain7: x.gain7, tc: x.tc, killsWeek: x.killsWeek, quiet: x.quiet,
     })),
     players: { us: count(all, true), them: count(all, false) }, ours: mine.length,
   };

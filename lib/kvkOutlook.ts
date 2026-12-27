@@ -4,9 +4,9 @@ import { DATA_CACHE } from "./cache.ts";
 import { KID } from "./config.ts";
 import { getKvk, type Kvk } from "./events.ts";
 import { LONG, pastPairs } from "./kingdomAge.ts";
-import { dayFacts, leadOf, oddsAfter, prepOdds, typicalScore, type DayFacts, type Odds, type Similar, type Typical } from "./kvkOdds.ts";
+import { dayFacts, leadOf, oddsAfter, prepOdds, typicalScore, winningScore, type DayFacts, type Odds, type Similar, type Typical, type Winning } from "./kvkOdds.ts";
 
-export type Outlook = { season: number; odds: Odds | null; facts: DayFacts | null; typical: Typical | null };
+export type Outlook = { season: number; odds: Odds | null; facts: DayFacts | null; typical: Typical | null; winning: Winning | null; power: number | null }; // `power`: our top 100 alliances together
 
 /** Before any points: odds from the two kingdoms' strengths. `opponent` null = only what last season says in general. */
 export async function getOutlook(opponent: number | null): Promise<Outlook | null> {
@@ -18,7 +18,7 @@ export async function getOutlook(opponent: number | null): Promise<Outlook | nul
   return {
     season: past.season, facts: dayFacts(past.pairs),
     odds: us && them ? prepOdds(past.pairs, leadOf(us, them)) : null,
-    typical: typicalScore(past.pairs),
+    typical: typicalScore(past.pairs), winning: winningScore(past.pairs), power: us?.top_alliances ?? null,
   };
 }
 

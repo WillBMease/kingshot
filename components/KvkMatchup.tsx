@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { HOME, KID } from "@/lib/config";
 import { fmt } from "@/lib/format";
+import { CASTLE, castleOdds } from "@/lib/kvkCastle";
 import { METRICS } from "@/lib/kingdomNorm";
 import type { KingdomAge } from "@/lib/kingdomAge";
 import { strongNote } from "@/lib/kvkInsights";
-import { JOINERS, LEADERS, type AllianceSide, type Depth, type Matchup } from "@/lib/kvkMatchup";
+import { FOUGHT, JOINERS, LEADERS, type AllianceSide, type Depth, type Matchup } from "@/lib/kvkMatchup";
 import { cn } from "@/lib/utils";
+import { MemberLink } from "./Avatar";
 import { Section, Subhead } from "./kit";
 import { ShowMore } from "./ShowMore";
 import { EDGE, NUM, STICKY, TH } from "./table-kit";
@@ -173,6 +175,8 @@ export function AlliancesSection({ m, opponent }: { m: Matchup; opponent: number
               <TableHead className={cn(TH, "hidden text-right sm:table-cell")} title={`Average score of the next ${JOINERS}`}>Joiners</TableHead>
               <TableHead className={cn(TH, "hidden text-right lg:table-cell")} title="Members with tier 10 troops">T10</TableHead>
               <TableHead className={cn(TH, "hidden text-right lg:table-cell")} title="Average exclusive gear level of the heroes in their defense line-up">Excl. gear</TableHead>
+              <TableHead className={cn(TH, "hidden text-right lg:table-cell")} title="Members whose power or kills moved in the last three days">Active</TableHead>
+              <TableHead className={cn(TH, "hidden text-right lg:table-cell")} title={`Members with ${fmt(FOUGHT).replace(".0", "")} kills or more in the last week`}>Fought</TableHead>
               <TableHead className={cn(TH, "hidden text-right lg:table-cell")}>Members</TableHead>
             </TableRow>
           </TableHeader>
@@ -195,6 +199,8 @@ export function AlliancesSection({ m, opponent }: { m: Matchup; opponent: number
                   <TableCell className={cn(NUM, "hidden sm:table-cell")}>{Math.round(a.joiners)}</TableCell>
                   <TableCell className={cn(NUM, "hidden lg:table-cell")}>{a.t10}</TableCell>
                   <TableCell className={cn(NUM, "hidden lg:table-cell")}>{a.exclusive.toFixed(1)}</TableCell>
+                  <TableCell className={cn(NUM, "hidden lg:table-cell")}>{a.known ? `${Math.round((a.active / a.known) * 100)}%` : "–"}</TableCell>
+                  <TableCell className={cn(NUM, "hidden lg:table-cell")}>{a.fought}</TableCell>
                   <TableCell className={cn(NUM, "hidden lg:table-cell")}>{a.members}</TableCell>
                 </TableRow>
               );
@@ -202,6 +208,83 @@ export function AlliancesSection({ m, opponent }: { m: Matchup; opponent: number
           </TableBody>
         </Table>
       </ShowMore>
+    </Section>
+  );
+}
+
+/** Every one of our top alliances against every one of theirs, so each can be sent where it's stronger. */
+export function GridSection({ m, opponent }: { m: Matchup; opponent: number }) {
+  if (m.grid.ours.length < 2 || !m.grid.theirs.length) return null;
+  return (
+    <Section flush title="Which alliance can take on which" description={<>Both alliances lined up by strength, and in how many of the first {LEADERS + JOINERS} places ours is stronger. Use it to decide who takes which turret, and which of ours needs help.</>}>
+      <Table className={EDGE}>
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
+            <TableHead className={cn(TH, STICKY)}>Ours <span className="text-muted-foreground">/ #{opponent}</span></TableHead>
+            {m.grid.theirs.map((t) => <TableHead key={t} className={cn(TH, "text-center font-mono normal-case")}>[{t}]</TableHead>)}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {m.grid.ours.map((o, i) => (
+            <TableRow key={o} className="border-grid">
+              <TableCell className={cn(STICKY, "font-mono text-xs font-semibold", o === HOME.tag && "text-brand")}>[{o}]</TableCell>
+              {m.grid.cells[i].map((c, j) => {
+                const r = c.of ? c.ahead / c.of : 0;
+                return <TableCell key={m.grid.theirs[j]} className="text-center"><Badge variant={r >= 0.6 ? "good" : r <= 0.4 ? "bad" : "warn"} className="min-w-9 justify-center font-mono" title={`[${o}] is stronger in ${c.ahead} of ${c.of} places`}>{c.ahead}</Badge></TableCell>;
+              })}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      <p className="px-(--card-spacing) py-3 text-xs text-muted-foreground">Green: ours is stronger in most places. Red: theirs is. Only the strongest few lead rallies, so a weaker alliance with one very strong player can still win one.</p>
+    </Section>
+  );
+}
+
+/** Their players with the most kills over the last week: practised, awake and likely to show up. */
+export function KillersSection({ m, opponent }: { m: Matchup; opponent: number }) {
+  if (!m.killers.theirs.length) return null;
+  return (
+    <Section flush title="Who's been fighting lately" description={<>#{opponent}&apos;s players with the most kills over the last week. Together their top alliances made {fmt(m.week.them)}, ours {fmt(m.week.us)}.</>}>
+      <ShowMore rows={m.killers.theirs.length} noun="players">
+        <Table className={EDGE}>
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead className={cn(TH, STICKY)}>Player</TableHead>
+              <TableHead className={cn(TH, "text-right")}>This week</TableHead>
+              <TableHead className={cn(TH, "text-right")}>All time</TableHead>
+              <TableHead className={cn(TH, "text-right")}>Power</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {m.killers.theirs.map((k) => (
+              <TableRow key={k.uid} className="group/row border-grid hover:bg-well">
+                <TableCell className={cn(STICKY, "max-w-40 sm:max-w-64")}><MemberLink uid={k.uid} name={k.name} avatar={k.avatar} size={28} sub={`[${k.abbr}]`} /></TableCell>
+                <TableCell className={NUM}>{fmt(k.week)}</TableCell>
+                <TableCell className={NUM}>{fmt(k.kills)}</TableCell>
+                <TableCell className={NUM}>{fmt(k.power)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </ShowMore>
+    </Section>
+  );
+}
+
+/** What 71 finished castle battles say about our own, for whichever side wins preparation. */
+export function CastleSection({ troops, opponent }: { troops: number | null; opponent: number }) {
+  const w = (o: { n: number; won: number }) => `${o.won} of ${o.n}`, attack = troops ? castleOdds(troops, true) : null, defend = troops ? castleOdds(troops, false) : null;
+  return (
+    <Section title="What decides the castle" description={<>From {CASTLE.battles} finished battles of the last two seasons, all between kingdoms older than ours.</>}>
+      <ul className="grid gap-x-8 gap-y-4 text-[13px] sm:grid-cols-3">
+        <li><strong className="block font-mono text-lg">{w({ n: CASTLE.battles, won: CASTLE.attackerWon })}</strong>times the kingdom that won preparation, and so attacked, took the castle. The other {CASTLE.battles - CASTLE.attackerWon} times the defender held it.</li>
+        <li><strong className="block font-mono text-lg">{w(CASTLE.moreTroops)}</strong>when the attacker also had more troop power. With less, only {w(CASTLE.fewerTroops)}. Having the single strongest alliance barely mattered: that side got the castle {w(CASTLE.topAlliance)} times.</li>
+        {attack && defend && troops ? (
+          <li><strong className="block font-mono text-lg">{`${Math.abs((troops - 1) * 100).toFixed(1)}% ${troops > 1 ? "more" : "less"}`}</strong>troop power here than in #{opponent}. In battles like that, our side won {w(attack)} when attacking and {w(defend)} when defending. So winning preparation helps, and so does every troop trained before battle day.</li>
+        ) : null}
+      </ul>
+      <p className="mt-4 text-xs text-muted-foreground">Small numbers, so read them as a direction rather than odds. Troop power is from the day we looked, not battle day.</p>
     </Section>
   );
 }

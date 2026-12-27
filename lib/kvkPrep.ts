@@ -31,6 +31,8 @@ export const PREP_ITEMS: PrepItem[] = [
   { key: "t9", label: "T9 troops trained", unit: "troops", points: 45, days: [4], best: 4 },
   { key: "t8", label: "T8 troops trained", unit: "troops", points: 35, days: [4], best: 4 },
   { key: "t7", label: "T7 troops trained", unit: "troops", points: 25, days: [4], best: 4 },
+  { key: "t6", label: "T6 troops trained", unit: "troops", points: 18, days: [4], best: 4 },
+  { key: "gather", label: "Bread or wood gathered", unit: "millions", points: 2000, days: [2, 4, 5], best: 2, one: true },
   { key: "gear", label: "Governor gear score", unit: "score gained", points: 36, days: [5], best: 5 },
   { key: "mithril", label: "Mithril", unit: "used", points: 40000, days: [4, 5], best: 5 },
   { key: "widget", label: "Exclusive gear widgets", unit: "widgets", points: 8000, days: [4, 5], best: 5 },
@@ -45,6 +47,16 @@ export const PREP_DAYS = [
   { day: 5, theme: "Power Boost", short: "Gear" },
 ] as const;
 
+/**
+ * Points that open each day's three personal chests, from one guide (kingshotmastery.com, read 2026-12-27).
+ * It also says the last chest of each day gives a Kingdom Medal, needed for the event's final reward.
+ */
+export const CHESTS: readonly (readonly [number, number, number])[] = [
+  [30_000, 100_000, 200_000], [40_000, 120_000, 270_000], [80_000, 150_000, 300_000], [80_000, 150_000, 300_000], [40_000, 130_000, 250_000],
+];
+/** How many of a day's chests these points open. */
+export const chestsAt = (day: number, points: number) => CHESTS[day - 1].filter((c) => points >= c).length;
+
 /** The label inside a sentence: "hero roulette", but "T9 troops trained" and "Truegold". */
 export const inline = (i: PrepItem) => (/^T\d|gold/i.test(i.label) ? i.label : i.label.toLowerCase());
 
@@ -52,15 +64,6 @@ export const inline = (i: PrepItem) => (/^T\d|gold/i.test(i.label) ? i.label : i
 export const each = (i: PrepItem) => (i.points * (i.per ?? 1)).toLocaleString("en-US");
 
 export const pointsFor = (i: PrepItem, amount: number) => Math.round(amount * (i.per ?? 1) * i.points);
-
-/** Points per day when everything is used on its best day. */
-export function planPoints(have: Record<string, number>): { total: number; days: { day: number; points: number; items: { key: string; label: string; points: number }[] }[] } {
-  const days = PREP_DAYS.map(({ day }) => {
-    const items = PREP_ITEMS.filter((i) => i.best === day && (have[i.key] ?? 0) > 0).map((i) => ({ key: i.key, label: i.label, points: pointsFor(i, have[i.key]) }));
-    return { day, points: items.reduce((a, x) => a + x.points, 0), items };
-  });
-  return { total: days.reduce((a, d) => a + d.points, 0), days };
-}
 
 const DAY = 86_400_000;
 export type PrepDates = { start: number; battle: number; known: boolean };
@@ -82,7 +85,9 @@ export function prepDates(dayOneAt: string | null | undefined, calendar: Calenda
 }
 
 /** Which preparation day it is (1–5), 0 before it starts, 6 once it's over. */
-export const prepDayAt = (d: PrepDates, now: number) => Math.max(0, Math.min(6, Math.floor((now - d.start) / DAY) + 1));
+export const prepDayAt = (d: PrepDates, now: number) => (now >= d.battle ? 6 : Math.max(0, Math.min(5, Math.floor((now - d.start) / DAY) + 1)));
+/** When a day's points stop counting. Day 5 runs on until teleporting opens: last season's ended at 10:00 UTC on battle day. */
+export const prepDayEnd = (d: PrepDates, day: number) => (day >= 5 ? d.battle : d.start + day * DAY);
 
 /** Ready-to-paste reminder for one day, or for all five. */
 export function prepText(days: number[], label: (day: number) => string | null): string {

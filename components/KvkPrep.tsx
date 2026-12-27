@@ -1,12 +1,16 @@
 // Sections of /kvk/prep: what to use on each day, what everything is worth, and what last season shows.
-import { KID } from "@/lib/config";
+import { HOME, KID } from "@/lib/config";
 import { DISPLAY_TZ, fmt } from "@/lib/format";
 import { percent } from "@/lib/kvkInsights";
 import type { Live, Outlook } from "@/lib/kvkOutlook";
-import { each, inline, PREP_DAYS, PREP_ITEMS, prepDayAt, prepText, type PrepDates } from "@/lib/kvkPrep";
+import type { CalendarEvent } from "@/lib/calendar";
+import { aimText, type Goals } from "@/lib/kvkGoals";
+import type { Winning } from "@/lib/kvkOdds";
+import { CHESTS, each, inline, PREP_DAYS, PREP_ITEMS, prepDayAt, prepDayEnd, prepText, type PrepDates } from "@/lib/kvkPrep";
 import { cn } from "@/lib/utils";
 import { CopyButton } from "./CopyButton";
-import { Section } from "./kit";
+import { Countdown } from "./Countdown";
+import { Section, Subhead } from "./kit";
 import { EDGE, NUM, STICKY, TH } from "./table-kit";
 import { Badge } from "./ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table";
@@ -36,12 +40,14 @@ export function DaysSection({ dates, outlook, now }: { dates: PrepDates | null; 
                 {best.map((i) => <li key={i.key} className="flex justify-between gap-3"><span>{i.label}</span><span className="font-mono text-xs text-muted-foreground">{each(i)}</span></li>)}
               </ul>
               {also.length > 0 && <p className="mt-2 text-xs text-muted-foreground">Also counts: {also.map(inline).join(", ")}.</p>}
+              <p className="mt-2 text-xs text-muted-foreground">Chests at {CHESTS[d.day - 1].map((c) => fmt(c).replace(".0", "")).join(", ")} points.</p>
             </li>
           );
         })}
       </ol>
       <p className="mt-3 border-t border-grid pt-3 text-xs text-muted-foreground">
-        Points are per item, per hour of speedup, or per point of score gained. Speedups for training troops pay off on day 4 through the troops themselves.
+        Points are per item, per hour of speedup, or per point of score gained. One guide says training speedups also score 30 a minute on days 1, 2 and 5, but they make more
+        as troops on day 4. Chest levels come from one guide. Day 5 is the long one: it runs 34 hours, until teleporting opens.
         Items like Truegold only matter once you have them.
       </p>
       <CopyButton text={prepText([1, 2, 3, 4, 5], label)} label="Copy the week for alliance chat" className="mt-3 h-9 px-3" />
@@ -81,6 +87,102 @@ export function PointsTable() {
         <a className="underline underline-offset-2" href="https://kingshotguide.org/guide/kingshot-kvk-event" target="_blank" rel="noreferrer">KvK event</a>
         ), read December 26, 2026, not from the game. Check the event page in the game before spending something rare.
       </p>
+    </Section>
+  );
+}
+
+/** Other events running on a preparation day. Hero Roulette is the one whose spins score too. */
+export function alsoOn(events: CalendarEvent[], from: number, to: number): { name: string; spins: boolean }[] {
+  const seen = new Set<string>();
+  return events.flatMap((e) => {
+    const a = Date.parse(e.beginAt), b = Date.parse(e.endAt), name = e.name.trim();
+    if (a >= to || b <= from || b - a > 10 * DAY || /kingdom of power/i.test(name) || seen.has(name.toLowerCase())) return [];
+    seen.add(name.toLowerCase());
+    return [{ name, spins: /roulette/i.test(name) }];
+  }).sort((a, b) => Number(b.spins) - Number(a.spins));
+}
+
+/** What to do right now: the hours left, today's list and chests, or what to save before it starts. */
+export function TodaySection({ dates, events, now }: { dates: PrepDates; events: CalendarEvent[]; now: number }) {
+  const day = prepDayAt(dates, now);
+  if (day > 5) return null;
+  if (day === 0) {
+    if (dates.start - now > 4 * DAY) return null;
+    return (
+      <Section title={<>Preparation starts in <Countdown to={dates.start} now={now} /></>} description={dates.known ? undefined : "Expected from the game calendar. The exact start shows in the event in game."}>
+        <ul className="list-disc space-y-1.5 pl-5 text-[13px] marker:text-border">
+          <li>Stop using speedups, hero shards, taming marks, charm and gear materials now. They score from day 1.</li>
+          <li>Start long building and research upgrades today, and finish them with speedups on days 1 and 2.</li>
+          <li>Save troop training for day 4 where you can: every troop trained that day scores.</li>
+          <li>Fill in what you&apos;ve saved below to see which day each thing should go on.</li>
+        </ul>
+        <CopyButton label="Copy a reminder for alliance chat" className="mt-3 h-9 px-3"
+          text={`KvK prep starts ${startsAt(dates.start)} (00:00 UTC). Save speedups, shards, taming marks, charms and gear materials until then. Day 1: ${PREP_ITEMS.filter((i) => i.best === 1 && !i.one).map(inline).join(", ")}.`} />
+      </Section>
+    );
+  }
+  const best = PREP_ITEMS.filter((i) => i.best === day), also = PREP_ITEMS.filter((i) => i.best !== day && i.days.includes(day));
+  const end = prepDayEnd(dates, day), from = dates.start + (day - 1) * DAY, on = alsoOn(events, from, end);
+  return (
+    <Section title={<>Today: day {day}, {PREP_DAYS[day - 1].short.toLowerCase()}</>} description={<>Ends in <Countdown to={end} now={now} />, {startsAt(end)}.{day === 5 && " This is the last chance to use anything that scores."}</>}>
+      <div className="grid gap-x-8 gap-y-4 md:grid-cols-2">
+        <div>
+          <Subhead>Use today</Subhead>
+          <ul className="space-y-1 text-[13px]">
+            {best.map((i) => <li key={i.key} className="flex justify-between gap-3"><span>{i.label}</span><span className="font-mono text-xs text-muted-foreground">{each(i)}</span></li>)}
+          </ul>
+          {also.length > 0 && <p className="mt-2 text-xs text-muted-foreground">These count as well{day === 5 ? ", so use whatever is left" : ""}: {also.map(inline).join(", ")}.</p>}
+        </div>
+        <div>
+          <Subhead>Your chests today</Subhead>
+          <ul className="space-y-1 text-[13px]">
+            {CHESTS[day - 1].map((c, i) => <li key={c} className="flex justify-between gap-3"><span>{["First", "Second", "Third"][i]} chest</span><span className="font-mono text-xs text-muted-foreground">{c.toLocaleString("en-US")}</span></li>)}
+          </ul>
+          {on.length > 0 && <p className="mt-2 text-xs text-muted-foreground">Also running: {on.map((e) => e.name).join(", ")}.{on.some((e) => e.spins) && (day === 2 || day === 3) && " Hero Roulette spins score 8,000 each today."}</p>}
+        </div>
+      </div>
+      <CopyButton text={`${prepText([day], () => `ends ${startsAt(end)}`)} Third chest at ${CHESTS[day - 1][2].toLocaleString("en-US")} points.`} label="Copy today for alliance chat" className="mt-4 h-9 px-3" />
+    </Section>
+  );
+}
+
+/** What winning took last season, shared out so every alliance and member has a number to aim for. */
+export function GoalsSection({ goals: g, winning: w, day }: { goals: Goals; winning: Winning; day: number }) {
+  const show = day >= 1 && day <= 5 ? day : 1, sizes = [20e6, 40e6, 60e6, 80e6, 120e6];
+  return (
+    <Section flush title="What it takes to win"
+      description={<>In the {w.pairs} newest matchups last season the winning kingdom finished on about {fmt(w.won)} and the losing one on {fmt(w.lost)}. Matching the winners means these goals, shared out by power.</>}>
+      <Table className={EDGE}>
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
+            <TableHead className={cn(TH, STICKY)}>Alliance</TableHead>
+            <TableHead className={cn(TH, "text-right")}>Week</TableHead>
+            <TableHead className={cn(TH, "text-right")}>Each member</TableHead>
+            <TableHead className={cn(TH, "text-right")}>Day {show}</TableHead>
+            <TableHead className={cn(TH, "hidden sm:table-cell")}><span className="sr-only">Message</span></TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {g.alliances.map((a) => (
+            <TableRow key={a.aid} className={cn("border-grid", a.aid === HOME.aid && "bg-brand-soft hover:bg-brand-soft")}>
+              <TableCell className={cn(STICKY, a.aid === HOME.aid && "bg-brand-soft", "font-mono text-xs font-semibold")}>[{a.abbr}]</TableCell>
+              <TableCell className={NUM}>{aimText(a.week)}</TableCell>
+              <TableCell className={NUM}>{aimText(a.each)}</TableCell>
+              <TableCell className={NUM}>{aimText(a.days[show - 1])}</TableCell>
+              <TableCell className="hidden text-right sm:table-cell">
+                <CopyButton label="Copy goal" text={`[${a.abbr}] KvK prep goal: ${aimText(a.week)} points this week, about ${aimText(a.each)} each. By day: ${a.days.map((d, i) => `day ${i + 1} ${aimText(d)}`).join(", ")}.`} />
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      <div className="px-(--card-spacing) py-3">
+        <Subhead className="mt-2">Your own goal, by power</Subhead>
+        <ul className="grid grid-cols-2 gap-x-6 text-[13px] sm:grid-cols-5">
+          {sizes.map((p) => <li key={p} className="flex justify-between gap-2 border-b border-grid py-1.5"><span className="text-muted-foreground">{fmt(p).replace(".0", "")}</span><span className="font-mono">{aimText(p * g.perPower)}</span></li>)}
+        </ul>
+        <p className="mt-3 text-xs text-muted-foreground">Rough aims: points depend on what people saved, not only on power, and a stronger opponent can push the winning score higher.</p>
+      </div>
     </Section>
   );
 }

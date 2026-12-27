@@ -18,6 +18,7 @@ import { NeighborsSection } from "@/components/KvkNeighbors";
 import { EnemiesSection } from "@/components/KvkEnemies";
 import { Insights } from "@/components/Insights";
 import { LiveNote } from "@/components/KvkPrep";
+import { PaceSection } from "@/components/KvkPace";
 import { KvkTabs } from "@/components/KvkTabs";
 import { getKingdomAge } from "@/lib/kingdomAge";
 import { matchupInsights } from "@/lib/kvkInsights";
@@ -110,6 +111,7 @@ async function Summary({ opponent }: { opponent: number }) {
 
 async function Body({ searchParams }: { searchParams: PageProps<"/kvk">["searchParams"] }) {
   await connection();
+  const now = new Date().getTime();
   const [k, lastRun, sp] = await Promise.all([getKvk(), readLastRun("kvk"), searchParams]);
 
   if (!k) {
@@ -192,6 +194,7 @@ async function Body({ searchParams }: { searchParams: PageProps<"/kvk">["searchP
         </Section>
       )}
 
+      {!k.bye && k.opponent != null && <Suspense fallback={<Placeholder className="h-64" />}><PaceSection k={k} opponent={k.opponent} now={now} /></Suspense>}
       {!k.bye && k.opponent != null && <Suspense fallback={<Placeholder className="h-64" />}><Summary opponent={k.opponent} /></Suspense>}
 
       {!players.length && !alliances.length ? (

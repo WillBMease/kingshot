@@ -88,20 +88,31 @@ Live site: https://kingshot-two.vercel.app (Vercel). Data: Neon Postgres. Collec
   alliance's share. MightPulse captures each board once, shortly before the event ends.
 - **`/kvk`**: the main findings about the matchup, daily prep scores with how often last season's kingdoms
   won from the same position (`lib/kvkOdds.ts`), and player/alliance prep-point boards for both kingdoms.
+  During preparation it also follows the score hour by hour: each side's pace, what the side behind needs to
+  catch up, and each of our alliances' points beside its share of our power (`lib/kvkPace.ts`). The game only
+  shows current totals, so `scripts/kvk.ts` keeps a reading in `roster.kvk_progress` whenever they've moved.
+- **`/kvk/prep`**: today's list, chests and time left, a message to paste in chat, a planner that spreads your
+  savings over the days they count so they open the most daily chests (`lib/prepPlanner.ts`, kept in the browser
+  only), goals per alliance and member from what last season's newest winners scored (`lib/kvkGoals.ts`), and
+  what last season shows about each day. Point values and chest levels come from community guides
+  (`lib/kvkPrep.ts`), not from the game. Day 5 runs 34 hours, until 10:00 UTC on battle day.
 - **`/kvk/matchup`**: us against the opponent: odds of winning the prep phase (from every finished pair of the
-  last season, by how far apart they are in strength), [IXO] against each of their top alliances, every top
-  alliance on both sides, how deep each side goes, and their strongest players (`lib/kvkMatchup.ts`, cached 3
-  hours because it reads ~30 full rosters).
-- **`/kvk/prep`**: what to use on each prep day with a message to paste in chat, a calculator for what your
-  savings are worth (kept in the browser only), and what last season shows about each day. Point values
-  come from two community guides (`lib/kvkPrep.ts`), not from the game.
-  Castle battle results aren't available from MightPulse.
+  last season, by how far apart they are in strength), [IXO] against each of their top alliances, a grid of every
+  top alliance against every other, who has been fighting lately, how deep each side goes, and their strongest
+  players. `lib/kvkFighters.ts` reads every player on both sides (~30 full rosters, cached 3 hours) and the other
+  KvK pages share it. `lib/kvkCastle.ts` holds what 71 past castle battles show; MightPulse only has castle
+  results on its public kingdom pages, not in the API, so those numbers are a snapshot from 2026-12-27.
+- **`/kvk/scout`**: pick a player to see who on the other side they should beat and who to avoid, within three
+  Town Center levels (`lib/kvkTargets.ts`), a line per enemy alliance, and players weaker than their power suggests.
+- **`/kvk/battle`**: battle day hour by hour, what each role does, troop mixes and messages to paste
+  (`lib/kvkBattle.ts`, from community guides), with the whole week as a calendar file (`/kvk/calendar.ics`).
 - **`/kvk/plan`** (officers only, so the other kingdom can't read it): who leads each KvK rally, who joins
   whom, and a countdown that says when each leader opens their rally so the castle attacks land
   together. Starts from a suggestion (`lib/kvkPlan.ts`): the strongest members lead and the rest are
   split evenly, by a score combining power, troops, hero gear, exclusive gear, governor gear and charms
   (`lib/fightScore.ts`: 50 = our middle member, 100 = the average of our ten strongest). One plan per alliance, in
-  `roster.kvk_plans`. "Enemies to watch" is on `/kvk/matchup` too: the opponent's strongest players on the same
+  `roster.kvk_plans`. Below it: what changes if alliances team up for the battle, who to bring into the home
+  alliance and who of ours needs protecting (`lib/kvkTeams.ts`). "Enemies to watch" is on `/kvk/matchup` too: the opponent's strongest players on the same
   score, or the likeliest opponents' strongest by power until there is one (`lib/kvkEnemies.ts`, on `/kvk`).
 
 The top bar shows when the roster, event boards, calendar and KvK data were last refreshed (orange when

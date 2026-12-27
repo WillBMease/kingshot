@@ -2,6 +2,7 @@
 import { HOME } from "./config.ts";
 import { fmt } from "./format.ts";
 import type { KingdomAge } from "./kingdomAge.ts";
+import { CASTLE } from "./kvkCastle.ts";
 import { STRONG, type Matchup } from "./kvkMatchup.ts";
 import type { Outlook } from "./kvkOutlook.ts";
 import type { Insight } from "./stats.ts";
@@ -73,10 +74,25 @@ export function matchupInsights(opponent: number, m: Matchup | null, o: Outlook 
       members: threats.map((e) => ({ uid: e.uid, name: e.name, avatar: e.avatar, note: `[${e.abbr}] ${Math.round(e.score ?? 0)}` })),
     });
   }
-  const ku = k?.us?.by.kills?.value, kt = k?.me.by.kills?.value;
-  if (ku && kt && Math.abs(kt / ku - 1) > 0.05) out.push({
-    tone: kt > ku ? "warn" : "good", title: kt > ku ? "They've fought more" : "We've fought more",
-    detail: `Their top 100 have ${fmt(kt)} kills between them, ours ${fmt(ku)} (${kt > ku ? "+" : "−"}${Math.round(Math.abs(kt / ku - 1) * 100)}%).`,
+  // Total kills can come down to one player, so say who, and prefer what happened this week.
+  if (m && m.week.us + m.week.them > 0 && Math.max(m.week.us, m.week.them) > 1.5 * Math.min(m.week.us, m.week.them)) {
+    const theirs = m.week.them > m.week.us, top = theirs ? m.killers.theirs[0] : m.killers.ours[0], total = Math.max(m.week.us, m.week.them);
+    out.push({
+      tone: theirs ? "warn" : "good", title: theirs ? "They've been fighting more lately" : "We've been fighting more lately",
+      detail: `${fmt(m.week.them)} kills by their top alliances over the last week, ${fmt(m.week.us)} by ours.${top && top.week > total * 0.25 ? ` ${top.name} [${top.abbr}] alone made ${fmt(top.week)} of them.` : ""} Players who are fighting now are the likeliest to turn up on battle day.`,
+    });
+  }
+  if (m) {
+    const quiet = m.alliances.filter((a) => !a.ours).slice(0, 6).filter((a) => a.known >= 30 && a.active / a.known < 0.8);
+    if (quiet.length) out.push({
+      tone: "info", title: quiet.length === 1 ? `[${quiet[0].abbr}] has gone quiet` : "Some of their alliances have gone quiet",
+      detail: `${quiet.map((a) => `${Math.round((1 - a.active / a.known) * 100)}% of [${a.abbr}]`).join(", ")} showed no growth or kills in the last three days, so they may turn up with fewer players than their size suggests.`,
+    });
+  }
+  const tu = k?.us?.by.troops?.value, tt = k?.me.by.troops?.value;
+  if (tu && tt && Math.abs(tu / tt - 1) > 0.02) out.push({
+    tone: tu > tt ? "good" : "warn", title: tu > tt ? "We have more troops" : "They have more troops",
+    detail: `${percent(Math.abs(tu / tt - 1))} ${tu > tt ? "more" : "less"} troop power than ${them}. In ${CASTLE.moreTroops.n + CASTLE.fewerTroops.n} castle battles we checked, attackers with more troops won ${CASTLE.moreTroops.won} of ${CASTLE.moreTroops.n}, those with fewer ${CASTLE.fewerTroops.won} of ${CASTLE.fewerTroops.n}.`,
   });
   return out;
 }

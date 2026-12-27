@@ -1,8 +1,11 @@
 "use client";
-// Enter what you've saved up, see what it's worth in preparation points and which day to use it.
-import { useId, useState, useSyncExternalStore } from "react";
-import { each, PREP_DAYS, PREP_ITEMS, planPoints } from "@/lib/kvkPrep";
+// Enter what you've saved up, see what it's worth and how to spread it over the days to open the most chests.
+import { useId, useMemo, useState, useSyncExternalStore } from "react";
+import { Check } from "lucide-react";
+import { CHESTS, each, PREP_DAYS, PREP_ITEMS } from "@/lib/kvkPrep";
+import { spread, type SpreadPlan } from "@/lib/prepPlanner";
 import { fmt } from "@/lib/format";
+import { CopyButton } from "./CopyButton";
 import { Input } from "./ui/input";
 import { Button } from "./ui/button";
 
@@ -23,10 +26,11 @@ const amount = (s: string | undefined) => { const n = Number((s ?? "").replace(/
 
 export function PrepCalculator() {
   const id = useId();
-  const text = parse(useSyncExternalStore(subscribe, read, () => "{}"));
+  const raw = useSyncExternalStore(subscribe, read, () => "{}"), text = parse(raw);
   const [all, setAll] = useState(false);
   const have = Object.fromEntries(PREP_ITEMS.map((i) => [i.key, amount(text[i.key])]));
-  const { total, days } = planPoints(have);
+  const plan = useMemo(() => { const t = parse(raw); return spread(Object.fromEntries(PREP_ITEMS.map((i) => [i.key, amount(t[i.key])]))); }, [raw]);
+  const { total, days } = plan;
   // The items most members have come first; the rest are one tap away, and anything filled in stays visible.
   const shown = PREP_ITEMS.filter((i) => all || COMMON.has(i.key) || have[i.key] > 0);
   return (
@@ -52,18 +56,42 @@ export function PrepCalculator() {
         <div className="text-[11px] font-medium tracking-wider text-muted-foreground uppercase">Your points</div>
         <div className="font-mono text-[26px] leading-tight font-semibold">{total.toLocaleString("en-US")}</div>
         {total === 0 ? <p className="mt-2 text-[13px] text-muted-foreground">Fill in what you&apos;ve saved up. It stays in this browser and isn&apos;t sent anywhere.</p> : (
-          <ul className="mt-3">
-            {days.filter((d) => d.points > 0).map((d) => (
-              <li key={d.day} className="border-t border-grid py-2.5 first:border-t-0">
-                <div className="flex items-baseline justify-between gap-3 text-[13px] font-semibold"><span>Day {d.day} · {PREP_DAYS[d.day - 1].short}</span><span className="font-mono">{fmt(d.points)}</span></div>
-                <span aria-hidden className="mt-1.5 block h-1.5 rounded bg-grid"><span className="block h-full rounded bg-series" style={{ width: `${(d.points / total) * 100}%` }} /></span>
-                <p className="mt-1.5 text-xs text-muted-foreground">{d.items.map((i) => `${i.label} ${fmt(i.points)}`).join(", ")}</p>
-              </li>
-            ))}
-          </ul>
+          <>
+            <p className="mt-1 text-[13px] text-muted-foreground">Spread like this, they open <strong className="text-foreground">{plan.chests} of 15</strong> daily chests.</p>
+            <ol className="mt-3">
+              {days.map((d) => (
+                <li key={d.day} className="border-t border-grid py-2.5 first:border-t-0">
+                  <div className="flex items-center justify-between gap-3 text-[13px] font-semibold">
+                    <span>Day {d.day} · {PREP_DAYS[d.day - 1].short}</span>
+                    <span className="flex items-center gap-2"><Chests n={d.chests} day={d.day} /><span className="w-14 text-right font-mono">{fmt(d.points)}</span></span>
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground">{d.items.length ? d.items.map((i) => `${qty(i.amount)} ${short(i)}`).join(", ") : "Nothing saved for this day."}</p>
+                  {d.next != null && <p className="mt-0.5 text-xs text-muted-foreground">{d.next.toLocaleString("en-US")} more opens the next chest.</p>}
+                </li>
+              ))}
+            </ol>
+            <CopyButton text={planText(plan)} label="Copy my plan" className="mt-2 h-9 px-3" />
+          </>
         )}
       </div>
     </div>
+  );
+}
+
+const qty = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 1 });
+/** "42 h construction speedups", "97 mythic hero shards", "T8 troops". */
+const short = (i: { label: string; unit: string }) => {
+  const l = /^T\d/.test(i.label) ? i.label.replace(" trained", "") : /gold/i.test(i.label) ? i.label : i.label.toLowerCase().replace(/ score$/, " points");
+  return i.unit === "hours" ? `h ${l}` : i.unit === "millions" ? `M ${l}` : l;
+};
+const planText = (p: SpreadPlan) => p.days.filter((d) => d.items.length).map((d) => `Day ${d.day}: ${d.items.map((i) => `${qty(i.amount)} ${short(i)}`).join(", ")} (${fmt(d.points)} points)`).join("\n");
+
+/** The day's three chests, ticked when these points open them. */
+function Chests({ n, day }: { n: number; day: number }) {
+  return (
+    <span role="img" aria-label={`${n} of 3 chests`} title={`Chests at ${CHESTS[day - 1].map((c) => c.toLocaleString("en-US")).join(", ")} points`} className="flex gap-0.5">
+      {[0, 1, 2].map((i) => <span key={i} className={i < n ? "grid size-4 place-items-center rounded-sm bg-good-soft text-good" : "size-4 rounded-sm border border-grid"}>{i < n && <Check aria-hidden className="size-3" />}</span>)}
+    </span>
   );
 }
 

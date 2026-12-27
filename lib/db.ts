@@ -413,6 +413,17 @@ CREATE TABLE IF NOT EXISTS roster.kvk_ranks (
   PRIMARY KEY (season, kid, type, phase, entity)
 );
 CREATE INDEX IF NOT EXISTS kvk_ranks_entity ON roster.kvk_ranks (entity);
+-- Both kingdoms' prep points every time scripts/kvk.ts runs and they've moved (about hourly): the game only
+-- shows the current totals, so the pace (lib/kvkPace.ts) can't be rebuilt later.
+CREATE TABLE IF NOT EXISTS roster.kvk_progress (
+  season integer NOT NULL,
+  kid integer NOT NULL,
+  taken_at timestamptz NOT NULL,
+  ours bigint NOT NULL,               -- all prep points so far
+  theirs bigint NOT NULL,
+  alliances jsonb,                    -- [[aid, kingdom, tag, points so far], ...] for the strongest of both kingdoms
+  PRIMARY KEY (season, kid, taken_at)
+);
 -- The KvK plan officers make on /kvk/plan (lib/kvkPlan.ts): one per alliance, replaced on every save.
 -- \`version\` stops one officer from overwriting another's changes unseen.
 CREATE TABLE IF NOT EXISTS roster.kvk_plans (

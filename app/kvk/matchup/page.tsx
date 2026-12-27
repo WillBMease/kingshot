@@ -10,7 +10,7 @@ import { getOutlook } from "@/lib/kvkOutlook";
 import { Insights } from "@/components/Insights";
 import { Empty, PageHeader, Placeholder, Section, Stat, StatGrid } from "@/components/kit";
 import { EnemiesSection } from "@/components/KvkEnemies";
-import { AlliancesSection, DepthSection, DuelSection, MeasuresSection } from "@/components/KvkMatchup";
+import { AlliancesSection, CastleSection, DepthSection, DuelSection, GridSection, KillersSection, MeasuresSection } from "@/components/KvkMatchup";
 import { KvkTabs } from "@/components/KvkTabs";
 
 export const metadata: Metadata = { title: "KvK matchup" };
@@ -36,6 +36,7 @@ async function Body() {
   );
   const [m, outlook, age] = await Promise.all([getMatchup(vs), getOutlook(vs), getKingdomAge(vs)]);
   const odds = outlook?.odds, best = m?.best.find((b) => b.n === 50), first = m?.alliances[0];
+  const tu = age?.us?.by.troops?.value, tt = age?.me.by.troops?.value, troops = tu && tt ? tu / tt : null;
   return (
     <>
       <PageHeader title={<>#{KID} vs #{vs}</>} sub={<>KvK season {k!.season} · how the two kingdoms compare</>} />
@@ -47,16 +48,19 @@ async function Body() {
         <Stat label="Elite enemies" value={m ? m.enemies.filter((e) => e.above < 5).length : "–"} foot="Would make our top 5" />
       </StatGrid>
       <Section title="The short version"><Insights items={matchupInsights(vs, m, outlook, age)} /></Section>
-      {m ? <><DuelSection m={m} /><AlliancesSection m={m} opponent={vs} /><DepthSection m={m} opponent={vs} /></>
+      {m ? <><DuelSection m={m} /><GridSection m={m} opponent={vs} /><AlliancesSection m={m} opponent={vs} /></>
         : <Empty card>Kingdom #{vs}&apos;s rosters haven&apos;t been collected yet. They&apos;re taken on the first KvK check of each day.</Empty>}
-      {age && <MeasuresSection k={age} opponent={vs} />}
       <EnemiesSection opponent={vs} />
+      {m && <KillersSection m={m} opponent={vs} />}
+      <CastleSection troops={troops} opponent={vs} />
+      {m && <DepthSection m={m} opponent={vs} />}
+      {age && <MeasuresSection k={age} opponent={vs} />}
       {odds && (
         <Section title="Where the odds come from">
           <p className="text-[13px] text-muted-foreground">
             They compare us with {odds.pairs.toLocaleString("en-US")} finished pairs from season {outlook!.season}: how far apart each pair is now on four strengths,
             and who won the preparation phase. Strengths are today&apos;s rather than from the day they fought, and effort during the week matters a lot,
-            so treat the number as a starting point. Castle battle results aren&apos;t published, so there are no odds for battle day.
+            so treat the number as a starting point.
           </p>
         </Section>
       )}

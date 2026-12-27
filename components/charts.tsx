@@ -155,3 +155,34 @@ export function PowerRace({ series, empty = "The race chart appears after the se
     </>
   );
 }
+
+// ---- KvK preparation score -----------------------------------------------------------------
+
+export type ScorePoint = { at: number; label: string; us: number; them: number };
+
+/** Both kingdoms' points so far, reading by reading. Ours is always the first colour. */
+export function ScoreRace({ points, days, us, them }: { points: ScorePoint[]; days: { at: number; label: string }[]; us: string; them: string }) {
+  const config = { us: { label: us, color: "var(--cat-1)" }, them: { label: them, color: "var(--cat-2)" } } satisfies ChartConfig;
+  const last = points.at(-1)!;
+  return (
+    <>
+      <ul className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-xs" aria-label="Legend">
+        {(["us", "them"] as const).map((k) => <li key={k} className={cn("flex items-center gap-1.5", k === "us" && "font-semibold")}><i aria-hidden className="h-0.5 w-4 rounded" style={{ background: config[k].color }} />{config[k].label}</li>)}
+      </ul>
+      <ChartContainer config={config} className="aspect-auto h-56 w-full sm:h-64" role="img" aria-label={`Preparation points so far: ${us} ${fmt(last.us)}, ${them} ${fmt(last.them)}`}>
+        <LineChart data={points} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} accessibilityLayer>
+          <CartesianGrid vertical={false} stroke="var(--grid)" />
+          <XAxis dataKey="at" type="number" domain={["dataMin", "dataMax"]} ticks={days.map((d) => d.at)} tickLine={false} axisLine={false} tickMargin={8} tickFormatter={(v: number) => days.find((d) => d.at === v)?.label ?? ""} />
+          <YAxis domain={[0, "auto"]} tickLine={false} axisLine={false} width={52} tickCount={5} tickFormatter={(v: number) => (v ? fmt(v) : "0")} />
+          <ChartTooltip cursor={{ stroke: "var(--muted-foreground)", strokeDasharray: "3 3" }}
+            content={({ active, payload }) => {
+              const p = payload?.[0]?.payload as ScorePoint | undefined;
+              if (!active || !p) return null;
+              return <ChartTip title={p.label} rows={[{ label: us, value: p.us, color: config.us.color, strong: true }, { label: them, value: p.them, color: config.them.color }]} foot={p.us === p.them ? "Level" : `${p.us > p.them ? "We're ahead" : "They're ahead"} by ${fmt(Math.abs(p.us - p.them))}`} />;
+            }} />
+          {(["them", "us"] as const).map((k) => <Line key={k} dataKey={k} type="linear" stroke={`var(--color-${k})`} strokeWidth={k === "us" ? 2.5 : 2} dot={false} activeDot={{ r: 5, strokeWidth: 2, stroke: "var(--card)" }} isAnimationActive={false} />)}
+        </LineChart>
+      </ChartContainer>
+    </>
+  );
+}

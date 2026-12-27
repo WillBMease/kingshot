@@ -9,6 +9,7 @@ export type PairResult = { kidA: number; kidB: number; a: Values; b: Values; sco
 const CORE = METRICS.filter((m) => m.core);
 const SIMILAR = 150;    // how many of the most similar pairs to count
 const MIN_PAIRS = 60;
+const NEWEST = 40;     // the season's newest kingdoms (or pairs), about as old then as ours is in its first KvK
 
 /**
  * How far `a` is ahead of `b` overall: the average gap over the core strengths, as a log ratio
@@ -99,9 +100,17 @@ export function oddsAfter(results: PairResult[], day: number, ours: number, thei
   return similar(full.map((r) => { const [a, b] = upTo(r, day); return { gap: Math.log(a / b), won: r.scoreA > r.scoreB }; }), Math.log(ours / theirs));
 }
 
+/** What the two sides of the season's newest pairs finished on: `won` is the score to aim for. */
+export type Winning = { pairs: number; won: number; lost: number };
+export function winningScore(results: PairResult[]): Winning | null {
+  const newest = complete(results).sort((x, y) => Math.max(y.kidA, y.kidB) - Math.max(x.kidA, x.kidB)).slice(0, NEWEST);
+  if (newest.length < NEWEST) return null;
+  const both = newest.map((r) => upTo(r, 5));
+  return { pairs: NEWEST, won: median(both.map((x) => Math.max(...x))), lost: median(both.map((x) => Math.min(...x))) };
+}
+
 export type Typical = { n: number; total: number; low: number; high: number; days: number[] };
 
-const NEWEST = 40;
 /**
  * What the season's newest kingdoms scored: middle total, the middle half's range, and each day. They were
  * about as old as a kingdom in its first KvK is now, so they're the fairest guide to what ours will score.

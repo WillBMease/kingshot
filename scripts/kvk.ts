@@ -23,6 +23,9 @@ type RankRow = {
 };
 type Ranks = { season?: number; phase?: string; phases?: string[]; current_day?: number; final?: boolean; updated_at?: string; rows?: RankRow[] };
 
+/** How many alliances' points are kept with each reading, from both kingdoms together. */
+const PROGRESS_ALLIANCES = 40;
+
 const ts = (s?: number) => (s ? new Date(s * 1000).toISOString() : null);
 const is404 = (err: unknown) => err instanceof ApiError && err.status === 404;
 
@@ -53,6 +56,20 @@ async function storeRanks(pool: pg.Pool, season: number, type: "players" | "alli
   } finally {
     client.release();
   }
+}
+
+/** Points so far, kept each time they've moved, so the pace can be followed. The day scores are summed: `score` isn't always filled in while a day runs. */
+async function storeProgress(pool: pg.Pool, season: number, s: Scores | null, alliances: RankRow[]): Promise<void> {
+  const total = (own: number | undefined, days: (number | undefined)[]) => Math.max(own ?? 0, days.reduce<number>((a, b) => a + (b ?? 0), 0));
+  const ours = total(s?.score, (s?.days ?? []).map((d) => d.kingdom_score)), theirs = total(s?.opponent_score, (s?.days ?? []).map((d) => d.opponent_score));
+  if (!ours && !theirs) return;
+  const rows = alliances.filter((a) => a.aid != null && a.score).slice(0, PROGRESS_ALLIANCES).map((a) => [a.aid, a.kid ?? null, a.alliance_abbr ?? a.abbr ?? null, a.score]);
+  await pool.query(
+    `INSERT INTO roster.kvk_progress (season, kid, taken_at, ours, theirs, alliances)
+     SELECT $1, $2, now(), $3, $4, $5::jsonb
+     WHERE NOT EXISTS (SELECT 1 FROM (SELECT ours, theirs FROM roster.kvk_progress WHERE season = $1 AND kid = $2 ORDER BY taken_at DESC LIMIT 1) l
+                       WHERE l.ours = $3 AND l.theirs = $4)`,
+    [season, KID, ours, theirs, JSON.stringify(rows)]);
 }
 
 /** The opponent's top alliances with full profiles, once per tracking day. Never fails the KvK run. */
@@ -116,6 +133,7 @@ async function run(): Promise<{ ok: boolean; message: string }> {
   const done: string[] = [`overall ${await storeRanks(pool, season, "players", "overall", overall)}`];
   const { data: allOverall } = await apiGet<Ranks>(q("alliances", "overall"));
   await storeRanks(pool, season, "alliances", "overall", allOverall);
+  await storeProgress(pool, season, scores, allOverall.rows ?? []);
 
   const { rows: finals } = await pool.query<{ phase: string; type: string }>(
     "SELECT DISTINCT phase, type FROM roster.kvk_ranks WHERE season=$1 AND kid=$2 AND final", [season, KID]);
