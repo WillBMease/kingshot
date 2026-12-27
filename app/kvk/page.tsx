@@ -15,6 +15,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { EDGE, NUM, TH } from "@/components/table-kit";
 import { ShowMore } from "@/components/ShowMore";
 import { NeighborsSection, OpponentSection } from "@/components/KvkNeighbors";
+import { EnemiesSection } from "@/components/KvkEnemies";
+import { Button } from "@/components/ui/button";
+import { isOfficer, officerSetUp } from "@/lib/officer";
 
 export const metadata: Metadata = { title: "KvK" };
 
@@ -74,6 +77,14 @@ function RankTable({ rows, players }: { rows: KvkRankRow[]; players: boolean }) 
   );
 }
 
+/** The plan is only for officers, so opponents can't read it here. */
+async function PlanButton() {
+  if (!officerSetUp()) return null;
+  return (await isOfficer())
+    ? <Button asChild className="h-10 px-4"><Link href="/kvk/plan">KvK plan</Link></Button>
+    : <Button asChild variant="outline" className="h-10 px-4"><Link href={`/login?next=${encodeURIComponent("/kvk/plan")}`} prefetch={false}>Officers: KvK plan</Link></Button>;
+}
+
 async function Body({ searchParams }: { searchParams: PageProps<"/kvk">["searchParams"] }) {
   await connection();
   const [k, lastRun, sp] = await Promise.all([getKvk(), readLastRun("kvk"), searchParams]);
@@ -81,7 +92,7 @@ async function Body({ searchParams }: { searchParams: PageProps<"/kvk">["searchP
   if (!k) {
     return (
       <>
-        <PageHeader title="KvK" />
+        <PageHeader title="KvK" actions={<PlanButton />} />
         {lastRun && !lastRun.ok && <Problem><strong>Last KvK check failed:</strong> {lastRun.message}</Problem>}
         <Section title={<>Kingdom #{KID} isn&apos;t in a KvK yet</>}>
           <p>
@@ -90,6 +101,7 @@ async function Body({ searchParams }: { searchParams: PageProps<"/kvk">["searchP
           </p>
           {lastRun?.ok && <p className="mt-2 text-muted-foreground">Last checked {when(lastRun.at)}.</p>}
         </Section>
+        <EnemiesSection opponent={null} />
         <NeighborsSection />
       </>
     );
@@ -107,6 +119,7 @@ async function Body({ searchParams }: { searchParams: PageProps<"/kvk">["searchP
       <PageHeader
         title={<>KvK season {k.season}</>}
         sub={<>{k.bye ? "Bye this season" : `vs kingdom #${k.opponent ?? "?"}`} · stage {k.stage ?? "–"} · updated {when(k.updatedAt)}</>}
+        actions={<PlanButton />}
       />
       {lastRun && !lastRun.ok && <Problem><strong>Last KvK check failed:</strong> {lastRun.message}</Problem>}
 
@@ -154,7 +167,7 @@ async function Body({ searchParams }: { searchParams: PageProps<"/kvk">["searchP
         </Section>
       )}
 
-      {!k.bye && k.opponent != null && <OpponentSection kid={k.opponent} />}
+      {!k.bye && k.opponent != null && <><EnemiesSection opponent={k.opponent} /><OpponentSection kid={k.opponent} /></>}
 
       <nav aria-label="Prep phase" className="-mx-3 mb-3 flex gap-2 overflow-x-auto px-3 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
         {k.phases.map((p) => {

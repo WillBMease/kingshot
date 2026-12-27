@@ -88,6 +88,13 @@ Live site: https://kingshot-two.vercel.app (Vercel). Data: Neon Postgres. Collec
   alliance's share. MightPulse captures each board once, shortly before the event ends.
 - **`/kvk`**: matchup, daily prep scores, and player/alliance prep-point boards for both kingdoms.
   Castle battle results aren't available from MightPulse.
+- **`/kvk/plan`** (officers only, so the other kingdom can't read it): who leads each KvK rally, who joins
+  whom, and a countdown that says when each leader opens their rally so the castle attacks land
+  together. Starts from a suggestion (`lib/kvkPlan.ts`): the strongest members lead and the rest are
+  split evenly, by a 0–100 score of where they stand in the alliance on power, troops, hero gear,
+  exclusive gear, governor gear and charms (`lib/fightScore.ts`). One plan per alliance, in
+  `roster.kvk_plans`. "Enemies to watch" is on `/kvk` too: the opponent's strongest players on the same
+  score, or the likeliest opponents' strongest by power until there is one (`lib/kvkEnemies.ts`).
 
 The top bar shows when the roster, event boards, calendar and KvK data were last refreshed (orange when
 overdue, red when the latest attempt failed).
@@ -208,10 +215,12 @@ snapshots; add `-- --force` to replace them).
 UI: Tailwind CSS v4 + shadcn/ui, phone-first. Tokens, building blocks and layout rules are in
 [docs/design-system.md](docs/design-system.md); add shadcn components with `npx shadcn@latest add <name>`.
 
-Settings: `OFFICER_PASSWORD` turns on officer sign-in (`lib/officer.ts`), which unlocks adding and
-correcting Bear Trap runs; unset, nobody can. Use a long one, since the site is public: 10 wrong tries
-lock a visitor out for 15 minutes, and changing it signs everyone out. `SITE_PASSWORD` turns on a shared password for viewing the whole site (`proxy.ts`; currently off on the live
-site), `DISPLAY_TZ` sets the time zone for displayed times (default `America/Los_Angeles`) and
+Settings: `OFFICER_PASSWORD` turns on officer sign-in (`lib/officer.ts`), which unlocks the KvK plan and
+adding and correcting Bear Trap runs; unset, nobody can use them. Use a long one, since the site is public:
+10 wrong tries lock a visitor out for 15 minutes, and changing it signs everyone out. `SITE_PASSWORD` turns
+on a shared password for viewing the whole site (`proxy.ts`; currently off on the live site), `DISPLAY_TZ`
+sets the time zone for displayed times
+(default `America/Los_Angeles`) and
 `ROSTER_KID` the kingdom.
 
 ### Optional: local always-on server and Mac schedule

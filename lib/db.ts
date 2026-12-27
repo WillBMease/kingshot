@@ -413,6 +413,14 @@ CREATE TABLE IF NOT EXISTS roster.kvk_ranks (
   PRIMARY KEY (season, kid, type, phase, entity)
 );
 CREATE INDEX IF NOT EXISTS kvk_ranks_entity ON roster.kvk_ranks (entity);
+-- The KvK plan officers make on /kvk/plan (lib/kvkPlan.ts): one per alliance, replaced on every save.
+-- \`version\` stops one officer from overwriting another's changes unseen.
+CREATE TABLE IF NOT EXISTS roster.kvk_plans (
+  tag text PRIMARY KEY,
+  plan jsonb NOT NULL,
+  version integer NOT NULL DEFAULT 1,
+  saved_at timestamptz NOT NULL DEFAULT now()
+);
 -- In-game event calendar (needs a Mighty key). The API only lists current and upcoming events, so rows
 -- are kept after they end to show recent history.
 CREATE TABLE IF NOT EXISTS roster.calendar (

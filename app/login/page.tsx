@@ -29,7 +29,7 @@ async function Form({ searchParams }: { searchParams: PageProps<"/login">["searc
       <form action={login}>
         <CardHeader className="mb-4">
           <h1 className="font-display text-[22px] leading-tight tracking-wide">Officer sign-in</h1>
-          <CardDescription className="text-[13px]">For adding and correcting Bear Trap runs. Ask an R4 or R5 for the password.</CardDescription>
+          <CardDescription className="text-[13px]">For Bear Trap runs and the KvK plan. Ask an R4 or R5 for the password.</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-2">
           <input type="hidden" name="next" value={safeNext(sp.next)} />
