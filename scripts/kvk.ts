@@ -123,17 +123,22 @@ async function run(): Promise<{ ok: boolean; message: string }> {
 
   // Prep rankings. "pair" scope is the in-game board: top 100 across both kingdoms.
   const q = (type: string, phase: string) => `/kingdoms/${KID}/kvk/ranks?type=${type}&phase=${phase}&scope=pair&limit=100`;
-  let overall: Ranks;
+  const ranks = async (type: string, phase: string): Promise<Ranks | null> => {
+    try { return (await apiGet<Ranks>(q(type, phase))).data; } catch (err) { if (is404(err)) return null; throw err; }
+  };
+  // The scores can be published before the boards, and a missed reading can't be fetched later, so it's
+  // saved whether or not there are rankings, and even if fetching them fails.
+  let allOverall: Ranks | null = null;
   try {
-    ({ data: overall } = await apiGet<Ranks>(q("players", "overall")));
-  } catch (err) {
-    if (is404(err)) return { ok: true, message: `season ${season} vs #${matchup.opponent?.kid}: no prep rankings yet; ${opp}` };
-    throw err;
+    allOverall = await ranks("alliances", "overall");
+  } finally {
+    await storeProgress(pool, season, scores, allOverall?.rows ?? []);
   }
+  if (allOverall) await storeRanks(pool, season, "alliances", "overall", allOverall);
+  const overall = await ranks("players", "overall");
+  const where = `season ${season} vs #${matchup.opponent?.kid}, stage ${matchup.stage}`;
+  if (!overall) return { ok: true, message: `${where}: no prep rankings yet, ${scores ? "scores published" : "no scores yet"}; ${opp}` };
   const done: string[] = [`overall ${await storeRanks(pool, season, "players", "overall", overall)}`];
-  const { data: allOverall } = await apiGet<Ranks>(q("alliances", "overall"));
-  await storeRanks(pool, season, "alliances", "overall", allOverall);
-  await storeProgress(pool, season, scores, allOverall.rows ?? []);
 
   const { rows: finals } = await pool.query<{ phase: string; type: string }>(
     "SELECT DISTINCT phase, type FROM roster.kvk_ranks WHERE season=$1 AND kid=$2 AND final", [season, KID]);
@@ -150,7 +155,7 @@ async function run(): Promise<{ ok: boolean; message: string }> {
       }
     }
   }
-  return { ok: true, message: `season ${season} vs #${matchup.opponent?.kid}, stage ${matchup.stage}: player rows ${done.join(", ")}; ${opp}` };
+  return { ok: true, message: `${where}: player rows ${done.join(", ")}; ${opp}` };
 }
 
 try {
