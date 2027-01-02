@@ -2,7 +2,7 @@
 import { useEffect, useRef } from "react";
 import Link from "next/link";
 
-const TABS = [["/kvk", "Overview"], ["/kvk/prep", "Prep guide"], ["/kvk/matchup", "Matchup"], ["/kvk/scout", "Scouting"], ["/kvk/battle", "Battle day"]] as const;
+const TABS = [["/kvk", "Overview"], ["/kvk/prep", "Prep guide"], ["/kvk/matchup", "Matchup"], ["/kvk/scout", "Scouting"], ["/kvk/map", "Target map"], ["/kvk/battle", "Battle day"]] as const;
 
 export function KvkTabs({ current }: { current: (typeof TABS)[number][0] }) {
   const ref = useRef<HTMLElement>(null);

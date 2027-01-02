@@ -25,6 +25,7 @@ const SITE: Page[] = [
   { href: "/calendar", label: "Calendar", keywords: "calendar schedule events" },
   { href: "/events", label: "Events", keywords: "events" },
   { href: "/kvk", label: "KvK", hint: "Kingdom vs Kingdom", keywords: "kvk kingdom vs kingdom war" },
+  { href: "/kvk/map", label: "KvK target map", hint: "Who to attack, and where", keywords: "kvk map targets enemy cities attack coordinates opponent" },
   { href: "/search", label: "Find a player", hint: "Full search page", keywords: "search find player" },
 ];
 const RECENT_KEY = "cmdk-recent";

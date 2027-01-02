@@ -46,3 +46,41 @@ export function reports<T extends Foe>(sides: { aid: number; abbr: string; name:
     }];
   });
 }
+
+/**
+ * How the game counts Town Centers past 30. The tracker's levels go up by one for every Truegold step (35 = TG1,
+ * 40 = TG2), and no guide says whether the three-level rule uses those or counts each TG as one level.
+ */
+export type TgCount = "steps" | "levels";
+const counted = (tc: number, tg: TgCount) => (tg === "steps" || tc <= 30 ? tc : 30 + Math.floor((tc - 30) / 5));
+/** A Town Center level the way the game writes it: 28, 30-2, TG1, TG2-3. */
+export function tcLabel(tc: number | null): string {
+  if (tc == null) return "–";
+  if (tc <= 30) return `TC${tc}`;
+  const tg = Math.floor((tc - 30) / 5), step = (tc - 30) % 5;
+  return `${tg ? `TG${tg}` : "TC30"}${step ? `-${step}` : ""}`;
+}
+
+export type Leader = { uid: number; name: string; tc: number | null; score: number };
+type Mark = { tc: number | null; score: number };
+/** Less of a lead than this is an even fight, which a few reinforcements would decide. */
+const EDGE = 1.05;
+/** good: a safe win. close: ahead, but not by much. strong: even, or they're ahead. none: no points for this leader. */
+export type Grade = "good" | "close" | "strong" | "none";
+
+export function grade(leader: Mark, city: Mark, tg: TgCount): Grade {
+  if (leader.tc == null || city.tc == null || Math.abs(counted(leader.tc, tg) - counted(city.tc, tg)) > TC_RANGE) return "none";
+  return leader.score >= city.score * SAFE ? "good" : leader.score >= city.score * EDGE ? "close" : "strong";
+}
+
+/** The best any of these leaders could do against a city, and who's ahead of it, strongest first. */
+export function bestGrade<L extends Mark>(leaders: L[], city: Mark, tg: TgCount): { grade: Grade; leaders: L[] } {
+  const near = leaders.filter((l) => grade(l, city, tg) !== "none").sort((a, b) => b.score - a.score);
+  return near.length ? { grade: grade(near[0], city, tg), leaders: near.filter((l) => l.score >= city.score * EDGE) } : { grade: "none", leaders: [] };
+}
+
+/** Battle points for each troop beaten, by tier (community guides; Truegold troops count as tier 10). */
+const TROOP_POINTS = [0, 1, 1, 2, 3, 4, 5, 7, 9, 11, 13];
+/** What a city could be worth, for ranking targets: its power, scaled down when its best troops score less. */
+export const worth = (c: { power: number; troopScore: number }) =>
+  c.power * (TROOP_POINTS[Math.min(10, Math.max(0, Math.floor(c.troopScore)))] || 7) / 13;

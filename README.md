@@ -104,6 +104,10 @@ Live site: https://kingshot-two.vercel.app (Vercel). Data: Neon Postgres. Collec
   results on its public kingdom pages, not in the API, so those numbers are a snapshot from 2026-12-27.
 - **`/kvk/scout`**: pick a player to see who on the other side they should beat and who to avoid, within three
   Town Center levels (`lib/kvkTargets.ts`), a line per enemy alliance, and players weaker than their power suggests.
+- **`/kvk/map`**: the opponent's cities on the diamond grid, coloured by how good a target each is and with the 20 best
+  numbered, for one player leading (`?me=uid`, remembered in the browser) or for any of their alliance's 30 strongest. Grading is in
+  `lib/kvkTargets.ts`: in Town Center range, how far ahead the leader is, then power and troop tier. Nobody has confirmed how the game
+  counts TG levels for the range, so a switch covers both readings. Positions and shields come from the daily full rosters (`lib/kvkMap.ts`).
 - **`/kvk/battle`**: battle day hour by hour, what each role does, troop mixes and messages to paste
   (`lib/kvkBattle.ts`, from community guides), with the whole week as a calendar file (`/kvk/calendar.ics`).
 - **`/kvk/plan`** (officers only, so the other kingdom can't read it): who leads each KvK rally, who joins
